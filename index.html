@@ -14,10 +14,13 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://techgymjp.github.io/yukigassen/">
 <link rel="icon" type="image/png" href="assets/icon.png">
-<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="雪合戦">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="vendor/three.slim.js">
-<link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/make.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/i18n.js"><link rel="modulepreload" href="src/lesson.js"><link rel="modulepreload" href="src/card.js">
+<link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/make.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/i18n.js"><link rel="modulepreload" href="src/lesson.js"><link rel="modulepreload" href="src/card.js"><link rel="modulepreload" href="src/daily.js">
 </head>
 <body data-screen="load">
 <div id="stage"><canvas id="c"></canvas></div>
@@ -60,6 +63,7 @@
     <p class="pcOnly"><span data-t="pc"></span> <span data-t="pcRun"></span> <span data-t="pcDuel"></span></p>
     <p class="note" data-t="note"></p>
     <button id="practice" data-t="practice"></button>
+    <button id="install" data-t="install" hidden></button><p id="installTip" data-t="installTip" hidden></p>
     <button class="main" id="howBack" data-t="back"></button>
   </div>
 </section>
@@ -73,6 +77,7 @@
     <div id="score" dir="ltr"></div>
     <dl id="counts"><div><dt data-t="thrown"></dt><dd id="nThrown"></dd></div><div><dt data-t="hit"></dt><dd id="nHit"></dd></div></dl>
     <button class="main" id="again"></button>
+    <div id="log" hidden><div id="week" dir="ltr"></div><p><span data-t="streak"></span> <b id="streakNow"></b> <span data-t="best"></span> <b id="streakBest"></b></p></div>
     <p id="tomorrow" data-t="tomorrow" hidden></p>
     <div class="two"><button id="share" data-t="share"></button><button id="home" data-t="back"></button></div>
     <div id="shareBox" hidden><textarea id="shareText" readonly rows="3" data-label="share"></textarea><a id="savePhoto" class="btn" data-t="savePhoto" download="yukigassen.jpg" hidden></a><div class="two"><button id="copy"></button><a id="toX" class="btn" target="_blank" rel="noopener">X</a></div></div>

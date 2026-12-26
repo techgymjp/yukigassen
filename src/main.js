@@ -3,6 +3,7 @@ import { Match, seeded, MIN_HOLD, MAX_HOLD, ballStage } from './sim.js';
 import { View } from './view.js';
 import { Lesson, DONE, RUN, THROW, HIDE } from './lesson.js';
 import { makeCard } from './card.js';
+import * as Daily from './daily.js';
 import { loadAudio, unlock, suspend, setMuted, play, startMusic, mixMusic, blow, tempo, audioState } from './audio.js';
 import { LANGS, RTL, text, detect } from './i18n.js';
 
@@ -119,6 +120,12 @@ async function start(m = mode) {
 }
 /** 今日の結果。すでに遊んでいればその記録、まだなら null */
 function dailyDone() { try { const d = JSON.parse(store.get('daily')); return d?.day === today() ? d : null; } catch { return null; } }
+/** これまでの記録。記録を付け始める前に遊んだ分も、その日の結果が残っていれば数える */
+function dailyLog() {
+  const log = Daily.parse(store.get('days'));
+  try { const d = JSON.parse(store.get('daily')); if (d?.day && !(d.day in log.days)) return Daily.add(log, d.day, d.team); } catch { /* 記録なし */ }
+  return log;
+}
 $('start').onclick = () => { stageNo = saved(); start('ladder'); };
 $('again').onclick = () => start(mode === 'daily' ? 'ladder' : mode);
 $('ninety').onclick = () => start('ninety'); $('duel').onclick = () => start('duel');
@@ -127,8 +134,22 @@ $('howBtn').onclick = () => { touchMusic(); play('tap'); show('how'); $('how').s
 $('howBack').onclick = () => { play('tap'); show('title'); };
 $('home').onclick = () => { play('tap'); mode = 'ladder'; stageNo = saved(); match = new Match(Math.random, { stage: view.stage }); view.reset(); show('title'); };
 
+// ---- ホーム画面への追加。案内は遊び方ページだけに出す ----
+let askInstall = null;
+const isApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isApple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (isApple && !isApp) $('install').hidden = false;   // iPhone と iPad は自分で追加してもらうので、やり方を出す
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); askInstall = e; $('install').hidden = false; });
+addEventListener('appinstalled', () => { askInstall = null; $('install').hidden = true; });
+$('install').onclick = async () => {
+  play('tap');
+  if (!askInstall) { $('installTip').hidden = false; $('installTip').scrollIntoView({ block: 'nearest' }); return; }
+  const ask = askInstall; askInstall = null; $('install').hidden = true; await ask.prompt();
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
+
 // ---- シェア ----
-const shareText = () => result.mode === 'duel' ? `${t.duel}: ${result.team ? t[result.team > 0 ? 'blueWin' : 'redWin'] : t.draw} ${result.score} (${t[result.stage]}) #techgym` : (result.mode === 'ninety' ? `${t.ninety}\n` : '') + (result.day ? `${t.daily} ${result.day}\n` : '') + t[['shareLose', 'shareDraw', 'shareWin'][result.team + 1]].replace('{s}', result.score) + ` (${t[result.stage]})` + ' #techgym';
+const shareText = () => result.mode === 'duel' ? `${t.duel}: ${result.team ? t[result.team > 0 ? 'blueWin' : 'redWin'] : t.draw} ${result.score} (${t[result.stage]}) #techgym` : (result.mode === 'ninety' ? `${t.ninety}\n` : '') + (result.day ? `${t.daily} ${result.day}${result.streak > 1 ? ` (${t.streak} ${result.streak})` : ''}\n` : '') + t[['shareLose', 'shareDraw', 'shareWin'][result.team + 1]].replace('{s}', result.score) + ` (${t[result.stage]})` + ' #techgym';
 $('share').onclick = async () => {
   play('tap');
   const s = shareText();
@@ -270,7 +291,8 @@ function finish() {
   const { team, kind } = match.over, won = team > 0;
   const rec = { mode, team, kind, stage: match.stage, score: match.stock ? `${match.points[1]}-${match.points[-1]}` : `${match.side(1).length}-${match.side(-1).length}`, thrown: match.stats.throws, hit: match.stats.hits, day: mode === 'daily' ? day : '' };
   cleared = false;
-  if (mode === 'daily') { store.set('daily', JSON.stringify(rec)); }
+  if (mode === 'daily') { store.set('days', JSON.stringify(Daily.add(dailyLog(), day, team))); store.set('daily', JSON.stringify(rec));   // 前の日の結果を数えてから書きかえる
+  }
   else if (mode === 'ladder' && won) { cleared = stageNo === STAGES.length - 1; stageNo = cleared ? 0 : stageNo + 1; store.set('stage', stageNo); }
   showResult(rec);
 }
@@ -282,7 +304,12 @@ function showResult(rec) {
   $('score').textContent = rec.score.replace('-', ' - ');
   $('nThrown').textContent = rec.thrown; $('nHit').textContent = rec.hit;
   if (!match.over) photo = ''; $('photo').hidden = !photo; if (photo) $('photo').src = photo;
-  $('again').hidden = daily; $('again').textContent = ladder && team > 0 && !cleared ? t.next : t.again; $('tomorrow').hidden = !daily;
+  $('again').hidden = daily; $('again').textContent = ladder && team > 0 && !cleared ? t.next : t.again; $('tomorrow').hidden = $('log').hidden = !daily;
+  if (daily) {
+    const log = dailyLog(), now = Daily.streak(log.days, rec.day); rec.streak = now;
+    $('week').replaceChildren(...Daily.week(log.days, rec.day).map(d => { const e = document.createElement('i'); e.textContent = +d.day.slice(8); if (d.team !== null) e.dataset.team = d.team; return e; }));
+    $('streakNow').textContent = now; $('streakBest').textContent = Math.max(log.best, now);
+  }
   $('shareBox').hidden = true; $('splat').classList.remove('on'); show('result'); prepareCard();
 }
 const ring = $('ring'), hint = $('hint');

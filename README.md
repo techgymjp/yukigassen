@@ -13,6 +13,8 @@
 
 初めて遊ぶときは、握る、投げる、走る、隠れるを順に試す練習が先に始まります。遊び方ページからもう一度練習できます。
 
+ホーム画面に追加すると、アプリのように開けます。一度開けば、電波がなくても遊べます。
+
 ## 動かす
 
 ビルドは不要です。
@@ -32,10 +34,12 @@ python3 -m http.server 8123
 | `src/audio.js` | 効果音とBGM。読み込み中にすべて作り終える |
 | `src/lesson.js` | 最初の練習の進み方と、相手役の動き |
 | `src/card.js` | シェア用の画像（決着の写真と結果） |
+| `src/daily.js` | 今日の雪の連続日数と記録 |
+| `sw.js`、`manifest.webmanifest` | 電波がなくても遊べる仕組みと、ホーム画面への追加 |
 | `src/i18n.js` | 20言語の文言 |
 | `src/main.js` | 操作、画面の切りかえ、シェア |
 | `test/balance.mjs` | 勝ち抜き、90個勝負、1対1で、遊び方ごとの勝率を比べる |
-| `test/ui.mjs` | 画面を実際に操作して確かめる（`touch`、`flag`、`langs`、`pc`、`stages`、`duel`、`duelpc`、`ninety`、`lesson`、`lessonpc`、`photo`） |
+| `test/ui.mjs` | 画面を実際に操作して確かめる（`touch`、`flag`、`langs`、`pc`、`stages`、`duel`、`duelpc`、`ninety`、`lesson`、`lessonpc`、`photo`、`days`、`offline`） |
 
 3D表示には [three.js](https://threejs.org/)（MIT）0.180.0 から必要な部分だけを取り出した `vendor/three.slim.js` を使っています。
 

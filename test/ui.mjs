@@ -1,4 +1,4 @@
-// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety|lesson|lessonpc|photo] （先に python3 -m http.server 8123）
+// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety|lesson|lessonpc|photo|days|offline] （先に python3 -m http.server 8123）
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 const [mode, out] = [process.argv[2], process.argv[3] || '/tmp'];
@@ -183,6 +183,29 @@ if (mode === 'photo') {
   const d = await p.evaluate(() => window.__shared); ok(d.type === 'image/jpeg' && d.size > 20000 && d.text.includes('#techgym') && d.text.includes('https://techgymjp.github.io/yukigassen/'), '写真と文を一緒に送る ' + JSON.stringify(d));
   await p.evaluate(() => { navigator.canShare = undefined; navigator.share = undefined; }); await p.tap('#share'); ok(await p.evaluate(() => { const a = document.getElementById('savePhoto'); return !a.hidden && a.href.startsWith('blob:') && a.download === 'yukigassen.jpg'; }), '送れない端末では写真を保存できる'); await p.screenshot({ path: out + '/save.png' });
   await p.tap('#home'); await p.selectOption('#langSel', 'ar'); await finish('#start'); await save('card-ar');
+}
+if (mode === 'days') {
+  const D = await import('../src/daily.js'), mk = o => ({ days: o, best: 0 });
+  ok(D.streak({ '2026-12-30': 1, '2026-12-31': -1, '2027-01-01': 0 }, '2027-01-01') === 3 && D.streak({ '2028-02-28': 1, '2028-02-29': 1, '2028-03-01': 1 }, '2028-03-01') === 3, '年末年始とうるう日をまたいで数える');
+  ok(D.add(mk({ '2026-12-20': 1 }), '2026-12-22', 1).best === 1 && D.parse('{こわれた').best === 0 && D.parse('null').best === 0, '1日あくと1から。こわれた記録でも動く');
+  const p = await open(phone), today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), days = { [D.shift(today, -5)]: 1, [D.shift(today, -3)]: -1, [D.shift(today, -2)]: 0 };
+  // 昨日の分は、記録を付け始める前の形で残っている
+  await p.evaluate(([d, y]) => { localStorage.setItem('yuki.days', JSON.stringify({ days: d, best: 2 })); localStorage.setItem('yuki.daily', JSON.stringify({ day: y, team: 1, kind: 'out', stage: 'yard', score: '3-0', thrown: 1, hit: 1 })); }, [days, D.shift(today, -1)]);
+  await begin(p, '#daily'); await p.evaluate(() => { const m = __game.match; m.actors.filter(a => a.team < 0 && a.alive).forEach(f => m.knock(f, { from: m.me })); }); await p.waitForSelector('#result:not([hidden])', { timeout: 15000 });
+  const see = () => p.evaluate(() => [document.getElementById('streakNow').textContent, document.getElementById('streakBest').textContent, [...document.querySelectorAll('#week i')].map(e => e.dataset.team ?? '-').join()].join(' ')); let v = await see(); ok(v === '4 4 -,1,-,-1,0,1,1', '連続4日、最高4日、直近7日の印 ' + v); await p.waitForTimeout(200); await p.screenshot({ path: out + '/days.png' });
+  await p.evaluate(() => { navigator.share = async d => { window.__shared = d; }; navigator.canShare = undefined; }); await p.tap('#share'); await p.waitForTimeout(100); ok((await p.evaluate(() => window.__shared.text)).includes('連続日数 4'), 'シェアに連続日数が入る');
+  await p.reload(); await p.waitForSelector('#title:not([hidden])'); await p.tap('#daily'); await p.waitForSelector('#result:not([hidden])'); v = await see(); ok(v.startsWith('4 4'), '開き直しても残る ' + v);
+  await p.setViewportSize({ width: 360, height: 640 }); const bad = await p.evaluate(async () => { const { LANGS, text } = await import('./src/i18n.js'), r = [], e = document.getElementById('log'); for (const l of LANGS) { const t = text(l); e.querySelectorAll('[data-t]').forEach(x => { x.textContent = t[x.dataset.t]; }); if (e.scrollWidth > e.clientWidth + 1 || e.offsetHeight > 100) r.push(l); } return r; }); ok(!bad.length, '20言語とも記録が収まる ' + bad);
+}
+if (mode === 'offline') {
+  const p = await open(phone); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+  const m = await p.evaluate(async () => { const j = await (await fetch('manifest.webmanifest')).json(), r = []; for (const i of j.icons) { const b = await createImageBitmap(await (await fetch(i.src)).blob()); r.push(`${b.width}x${b.height}` === i.sizes); } return [j.display, r.every(Boolean)]; }); ok(m[0] === 'standalone' && m[1], 'アプリの情報とアイコンの大きさが合う');
+  await p.context().setOffline(true); await p.reload(); await p.waitForSelector('#title:not([hidden])', { timeout: 30000 }); ok(await p.evaluate(() => fetch('README.md?' + Math.random()).then(() => false, () => true)), '通信は本当に切れている'); await p.waitForTimeout(100); if (errors.length === 1 && errors[0].includes('ERR_FAILED')) errors.length = 0;   // わざと失敗させた1件
+  ok(await p.evaluate(() => __game.audioState().sounds >= 14), '電波がなくても開いて、音も用意できる');
+  await begin(p, '#start'); ok(await p.evaluate(() => __game.match.time > 0), '電波がなくても試合ができる'); await p.context().setOffline(false);
+  await p.reload(); await p.waitForSelector('#title:not([hidden])');
+  await p.tap('#howBtn'); await p.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = async () => { window.__asked = true; }; dispatchEvent(e); }); await p.tap('#install'); ok(await p.evaluate(() => window.__asked && document.getElementById('install').hidden), '遊び方ページからホーム画面に追加できる');
+  const q = await open({ ...phone, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await q.tap('#howBtn'); await q.tap('#install'); ok(await q.locator('#installTip').isVisible(), 'iPhoneではやり方を出す'); await q.screenshot({ path: out + '/ios.png' });
 }
 ok(!errors.length, 'エラーなし ' + errors.join(' | '));
 await browser.close();

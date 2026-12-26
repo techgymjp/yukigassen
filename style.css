@@ -122,5 +122,12 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 #teach p { text-wrap: balance; word-break: auto-phrase; margin: 0 0 10px; font-size: 21px; line-height: 1.4; font-weight: 800; }
 .dots { display: flex; justify-content: center; gap: 8px; } .dots i { width: 28px; height: 6px; border-radius: 3px; background: #ffffff40; } .dots .on { background: var(--sun); }
 #skip { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; min-height: 46px; padding: 8px 18px; pointer-events: auto; background: #ffffffd9; }
-#practice { width: 100%; margin-bottom: 12px; }
+#practice, #install { width: 100%; margin-bottom: 12px; }
 #savePhoto { margin-bottom: 10px; }
+
+/* 今日の雪の記録。直近7日と連続日数 */
+#log p { margin: 6px 0 0; font-size: 15px; } #log b { font-size: 20px; font-weight: 900; margin-inline-end: 12px; } #log b:last-child { margin-inline-end: 0; }
+#week { display: flex; justify-content: center; gap: 6px; }
+#week i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 14px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #48627f; background: #edf3fa; }
+#week i[data-team] { color: #fff; } #week i[data-team="1"] { background: var(--blue); } #week i[data-team="-1"] { background: var(--red); } #week i[data-team="0"] { background: #6b8199; }
+#week i:last-child { outline: 3px solid var(--sun); outline-offset: 1px; }

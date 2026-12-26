@@ -278,9 +278,33 @@ const T5 = {
   sw: ['Bonyeza na ushikilie kutengeneza mpira wa theluji', 'Endelea kushikilia, kisha telezesha haraka kwa mpinzani ili kurusha', 'Telezesha haraka kukimbilia ukuta ulio mbele', 'Unaweza kupigwa unapotengeneza mpira. “!” ikitokea, achia ili ujifiche', 'Shikilia Space kutengeneza mpira wa theluji', 'Endelea kushikilia Space, bonyeza ↑ kurusha', 'Bonyeza ↑ kukimbilia ukuta ulio mbele', 'Unaweza kupigwa unapotengeneza mpira. “!” ikitokea, achia Space ili ujifiche', 'Ruka', 'Fanya mazoezi', 'Uko tayari!', 'Hifadhi picha'],
   ta: ['அழுத்திப் பிடித்து பனிப்பந்து செய்யுங்கள்', 'பிடித்தபடியே எதிராளியை நோக்கி வேகமாக ஸ்வைப் செய்து எறியுங்கள்', 'வேகமாக ஸ்வைப் செய்து முன்னுள்ள சுவருக்கு ஓடுங்கள்', 'பந்து செய்யும்போது உங்களை அடிக்கலாம். “!” வந்தால் விரலை எடுத்து ஒளியுங்கள்', 'Space-ஐ அழுத்திப் பிடித்து பனிப்பந்து செய்யுங்கள்', 'Space-ஐப் பிடித்தபடியே ↑ அழுத்தி எறியுங்கள்', '↑ அழுத்தி முன்னுள்ள சுவருக்கு ஓடுங்கள்', 'பந்து செய்யும்போது உங்களை அடிக்கலாம். “!” வந்தால் Space-ஐ விட்டு ஒளியுங்கள்', 'தவிர்', 'பயிற்சி', 'நீங்கள் தயார்!', 'படத்தைச் சேமி'],
 };
+// 記録と、ホーム画面への追加
+const KEYS6 = ['streak', 'best', 'install', 'installTip'];
+const T6 = {
+  ja: ['連続日数', '最高', 'ホーム画面に追加', 'ブラウザーの共有ボタンから「ホーム画面に追加」を選んでください。'],
+  en: ['Streak', 'Best', 'Add to Home Screen', 'Tap your browser’s Share button, then choose “Add to Home Screen”.'],
+  es: ['Racha', 'Récord', 'Añadir a la pantalla de inicio', 'Toca el botón Compartir del navegador y elige «Añadir a pantalla de inicio».'],
+  pt: ['Sequência', 'Recorde', 'Adicionar à tela de início', 'Toque no botão Compartilhar do navegador e escolha “Adicionar à Tela de Início”.'],
+  de: ['Tage in Folge', 'Rekord', 'Zum Startbildschirm hinzufügen', 'Tippe im Browser auf „Teilen“ und wähle „Zum Home-Bildschirm“.'],
+  fr: ['Jours d’affilée', 'Record', 'Ajouter à l’écran d’accueil', 'Touchez le bouton Partager du navigateur, puis « Sur l’écran d’accueil ».'],
+  it: ['Giorni di fila', 'Record', 'Aggiungi alla schermata Home', 'Tocca il pulsante Condividi del browser e scegli “Aggiungi alla schermata Home”.'],
+  ko: ['연속 일수', '최고', '홈 화면에 추가', '브라우저의 공유 버튼에서 ‘홈 화면에 추가’를 선택하세요.'],
+  'zh-Hant': ['連續天數', '最高', '加入主畫面', '請點瀏覽器的分享按鈕，再選「加入主畫面」。'],
+  id: ['Hari beruntun', 'Terbaik', 'Tambahkan ke Layar Utama', 'Ketuk tombol Bagikan di browser, lalu pilih “Tambah ke Layar Utama”.'],
+  ru: ['Дней подряд', 'Рекорд', 'Добавить на главный экран', 'Нажмите в браузере «Поделиться» и выберите «На экран „Домой“».'],
+  vi: ['Số ngày liên tiếp', 'Kỷ lục', 'Thêm vào màn hình chính', 'Nhấn nút Chia sẻ của trình duyệt rồi chọn “Thêm vào MH chính”.'],
+  tr: ['Üst üste gün', 'Rekor', 'Ana ekrana ekle', 'Tarayıcının Paylaş düğmesine dokunup “Ana Ekrana Ekle”yi seç.'],
+  th: ['เล่นต่อเนื่อง (วัน)', 'สูงสุด', 'เพิ่มไปยังหน้าจอโฮม', 'แตะปุ่มแชร์ของเบราว์เซอร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”'],
+  ar: ['أيام متتالية', 'الأفضل', 'أضف إلى الشاشة الرئيسية', 'اضغط زر المشاركة في المتصفح ثم اختر «إضافة إلى الشاشة الرئيسية».'],
+  hi: ['लगातार दिन', 'सर्वश्रेष्ठ', 'होम स्क्रीन पर जोड़ें', 'ब्राउज़र का शेयर बटन दबाएँ और “होम स्क्रीन में जोड़ें” चुनें।'],
+  bn: ['টানা দিন', 'সেরা', 'হোম স্ক্রিনে যোগ করুন', 'ব্রাউজারের শেয়ার বোতামে চাপ দিয়ে “হোম স্ক্রিনে যোগ করুন” বেছে নিন।'],
+  ur: ['لگاتار دن', 'بہترین', 'ہوم اسکرین پر شامل کریں', 'براؤزر کا شیئر بٹن دبائیں اور “ہوم اسکرین میں شامل کریں” چنیں۔'],
+  sw: ['Siku mfululizo', 'Rekodi', 'Ongeza kwenye skrini ya mwanzo', 'Gusa kitufe cha Kushiriki cha kivinjari, kisha uchague “Add to Home Screen”.'],
+  ta: ['தொடர் நாட்கள்', 'சிறந்தது', 'முகப்புத் திரையில் சேர்', 'உலாவியின் பகிர் பொத்தானைத் தட்டி, “முகப்புத் திரையில் சேர்” என்பதைத் தேர்ந்தெடுங்கள்.'],
+};
 export const LANGS = Object.keys(T);
 export const RTL = ['ar', 'ur'];
-export const text = lang => Object.fromEntries([...KEYS.map((k, i) => [k, T[lang][i]]), ...KEYS2.map((k, i) => [k, T2[lang][i]]), ...KEYS3.map((k, i) => [k, T3[lang][i]]), ...KEYS4.map((k, i) => [k, T4[lang][i]]), ...KEYS5.map((k, i) => [k, T5[lang][i]])]);
+export const text = lang => Object.fromEntries([...KEYS.map((k, i) => [k, T[lang][i]]), ...KEYS2.map((k, i) => [k, T2[lang][i]]), ...KEYS3.map((k, i) => [k, T3[lang][i]]), ...KEYS4.map((k, i) => [k, T4[lang][i]]), ...KEYS5.map((k, i) => [k, T5[lang][i]]), ...KEYS6.map((k, i) => [k, T6[lang][i]])]);
 export function detect(saved, prefs = navigator.languages || [navigator.language]) {
   if (LANGS.includes(saved)) return saved;
   for (const p of prefs) {
@@ -291,4 +315,4 @@ export function detect(saved, prefs = navigator.languages || [navigator.language
   }
   return 'en';
 }
-for (const l of LANGS) if (T[l].length !== KEYS.length || T[l].some(v => !v) || T2[l]?.length !== KEYS2.length || T3[l]?.length !== KEYS3.length || T4[l]?.length !== KEYS4.length || T5[l]?.length !== KEYS5.length) console.error('i18n: 文言の数が合わない', l);
+for (const l of LANGS) if (T[l].length !== KEYS.length || T[l].some(v => !v) || T2[l]?.length !== KEYS2.length || T3[l]?.length !== KEYS3.length || T4[l]?.length !== KEYS4.length || T5[l]?.length !== KEYS5.length || T6[l]?.length !== KEYS6.length) console.error('i18n: 文言の数が合わない', l);
