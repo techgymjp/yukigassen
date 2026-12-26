@@ -1,5 +1,6 @@
 package jp.techgym.yukigassen;
 
+import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import androidx.core.view.WindowCompat;
@@ -16,6 +17,12 @@ public class MainActivity extends BridgeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // 端末の文字サイズの設定で、ボタンや得点の表示が画面からはみ出さないようにする
         getBridge().getWebView().getSettings().setTextZoom(100);
+        // カメラ穴の部分まで画面を広げる（Android 15 以降は初めからそうなる）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams params = getWindow().getAttributes();
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(params);
+        }
         hideSystemBars();
     }
 

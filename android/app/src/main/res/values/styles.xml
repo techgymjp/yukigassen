@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 古い WebView でカメラ穴の部分が空くとき、黒ではなく空の色にする -->
+        <item name="android:windowBackground">@color/sky</item>
     </style>
 
 

@@ -149,17 +149,23 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install app-debug.apk
+            adb shell settings put secure immersive_mode_confirmations confirmed
             adb logcat -c
             adb shell am start -W -n jp.techgym.yukigassen/.MainActivity
             sleep 60
             adb exec-out screencap -p > 1-title.png
-            adb shell pidof jp.techgym.yukigassen
-            adb shell input tap 540 1290
-            sleep 20
+            adb shell input tap 540 1640
+            sleep 15
             adb exec-out screencap -p > 2-start.png
             adb shell input keyevent 4
+            sleep 12
+            adb exec-out screencap -p > 3-lesson.png
+            adb shell input swipe 540 1800 540 1800 6000
+            adb exec-out screencap -p > 4-hold.png
+            adb shell input keyevent 4
             sleep 8
-            adb exec-out screencap -p > 3-back.png
+            adb exec-out screencap -p > 5-pause.png
+            adb shell pidof jp.techgym.yukigassen
             adb logcat -d > logcat.txt
             if grep -q "FATAL EXCEPTION" logcat.txt; then grep -A 20 "FATAL EXCEPTION" logcat.txt; exit 1; fi
             grep -iE "Capacitor/Console|AdMob|Ads " logcat.txt | tail -60 || true
