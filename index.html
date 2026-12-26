@@ -6,21 +6,21 @@
 <title>雪合戦</title>
 <meta name="description" content="雪玉を握っている間が、いちばん危ない。相手の旗を奪え。指1本で遊べる3対3の3D雪合戦。">
 <meta name="theme-color" content="#79bdf0">
-<meta property="og:type" content="website">
-<meta property="og:title" content="雪合戦 / Snowball Fight">
-<meta property="og:description" content="雪玉を握っている間が、いちばん危ない。相手の旗を奪え。指1本で遊べる3対3の3D雪合戦。">
-<meta property="og:url" content="https://techgymjp.github.io/yukigassen/">
-<meta property="og:image" content="https://techgymjp.github.io/yukigassen/assets/og.jpg">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://techgymjp.github.io/yukigassen/">
+<meta property="og:type" content="website"> <!-- @web-only -->
+<meta property="og:title" content="雪合戦 / Snowball Fight"> <!-- @web-only -->
+<meta property="og:description" content="雪玉を握っている間が、いちばん危ない。相手の旗を奪え。指1本で遊べる3対3の3D雪合戦。"> <!-- @web-only -->
+<meta property="og:url" content="https://techgymjp.github.io/yukigassen/"> <!-- @web-only -->
+<meta property="og:image" content="https://techgymjp.github.io/yukigassen/assets/og.jpg"> <!-- @web-only -->
+<meta name="twitter:card" content="summary_large_image"> <!-- @web-only -->
+<link rel="canonical" href="https://techgymjp.github.io/yukigassen/"> <!-- @web-only -->
 <link rel="icon" type="image/png" href="assets/icon.png">
-<link rel="apple-touch-icon" href="assets/icon-512.png">
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="雪合戦">
+<link rel="apple-touch-icon" href="assets/icon-512.png"> <!-- @web-only -->
+<link rel="manifest" href="manifest.webmanifest"> <!-- @web-only -->
+<meta name="mobile-web-app-capable" content="yes"> <!-- @web-only -->
+<meta name="apple-mobile-web-app-title" content="雪合戦"> <!-- @web-only -->
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="vendor/three.slim.js">
-<link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/make.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/i18n.js"><link rel="modulepreload" href="src/lesson.js"><link rel="modulepreload" href="src/card.js"><link rel="modulepreload" href="src/daily.js">
+<link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/make.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/i18n.js"><link rel="modulepreload" href="src/lesson.js"><link rel="modulepreload" href="src/card.js"><link rel="modulepreload" href="src/daily.js"><link rel="modulepreload" href="src/ads.js"><link rel="modulepreload" href="src/app.js"><link rel="modulepreload" href="src/build.js">
 </head>
 <body data-screen="load">
 <div id="stage"><canvas id="c"></canvas></div>
@@ -63,9 +63,18 @@
     <p class="pcOnly"><span data-t="pc"></span> <span data-t="pcRun"></span> <span data-t="pcDuel"></span></p>
     <p class="note" data-t="note"></p>
     <button id="practice" data-t="practice"></button>
-    <button id="install" data-t="install" hidden></button><p id="installTip" data-t="installTip" hidden></p>
+    <button id="install" data-t="install" hidden></button><p id="installTip" data-t="installTip" hidden></p> <!-- @web-only -->
     <button class="main" id="howBack" data-t="back"></button>
+    <p id="appInfo" hidden><a id="policy" target="_blank" rel="noopener" data-t="policy"></a> <button id="adSet" data-t="adSet" hidden></button> <span id="version" dir="ltr"></span></p>
   </div>
+</section>
+
+<section id="pause" class="ask" hidden>
+  <div class="card"><h2 data-t="pause"></h2><button class="main" id="resume" data-t="resume"></button><button id="quit" data-t="toTitle"></button></div>
+</section>
+
+<section id="revive" class="ask" hidden>
+  <div class="card"><h2 data-t="revive"></h2><div class="track"><i id="reviveBar"></i></div><button class="main" id="reviveAd" data-t="reviveAd"></button><button id="giveUp" data-t="giveUp"></button></div>
 </section>
 
 <section id="result" hidden>
@@ -85,6 +94,7 @@
 </section>
 
 <button id="mute" data-label="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.500a8 8 0 0 1 0 11"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></g></svg></button>
+<button id="pauseBtn" data-label="pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></button>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

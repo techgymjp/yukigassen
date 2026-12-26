@@ -38,7 +38,7 @@ export class Match {
     this.mode = mode; this.stock = ninety ? { 1: CFG.ninety.stock, [-1]: CFG.ninety.stock } : null; this.points = { 1: 0, [-1]: 0 };
     this.stage = stage; this.env = CFG.stages[stage]; this.level = CFG.levels[level]; this.wind = 0;
     this.walls = W.map(w => ({ ...w, full: w.h, rows: CFG.wall.rows }));
-    this.rand = rand; this.balls = []; this.events = []; this.time = 0; this.left = duel ? CFG.duel.time : ninety ? CFG.ninety.time : CFG.time; this.over = null;
+    this.rand = rand; this.balls = []; this.events = []; this.time = 0; this.left = duel ? CFG.duel.time : ninety ? CFG.ninety.time : CFG.time; this.over = null; this.revived = 0;
     this.actors = []; this.lastThrow = { 1: -9, [-1]: -9 };
     this.stats = { throws: 0, hits: 0 };
     for (const team of [1, -1]) {
@@ -124,6 +124,16 @@ export class Match {
     this.end(Math.sign(this.side(1).length - this.side(-1).length), 'time');
   }
   end(team, kind, who) { if (!this.over) { this.over = { team, kind, who }; this.emit('end', this.over); } }
+
+  get canRevive() { return this.mode === 'ladder' && this.over?.team < 0 && this.revived < CFG.revive.times; }
+  /** 負けたあと、同じ試合の続きへ戻る。自分は自陣の壁へ、旗を取った相手は相手の陣へ走って戻る */
+  revive() {
+    if (!this.canRevive) return false;
+    this.over = null; this.revived++; this.balls = []; this.left = Math.max(this.left, CFG.revive.time);
+    for (const a of this.actors) if (a.team < 0 && a.goal?.to === 'flag' && (a.state === 'dive' || a.state === 'run')) this.comeBack(a);
+    this.me.human = true; this.me.t = 0; if (!this.me.alive) this.comeBack(this.me); else this.me.guard = CFG.switchGuard;
+    return true;
+  }
 
   think(a, dt) {
     const m = a.brain, c = this.bot(a), foes = this.foes(a);

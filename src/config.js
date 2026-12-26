@@ -51,6 +51,8 @@ export const CFG = {
   ninety: { stages: ['yard', 'park', 'night'], stock: 45, time: 90, last: 10, level: 0, hold: 1.25, steady: 1.2, blur: [2.6, 0.3], need: [0.6, 1], scare: 0.15, dodge: 0.2, miss: 0.8, foe: 2.4, hurry: 0.35, back: 1.2, guard: 2.2 },
   // 最初の練習。enough 握れたと数える長さ、windup 相手役の前ぶれ、blur ずれの倍率、back 当たった相手役が戻るまで、ready 終わりの言葉を見せる時間
   lesson: { enough: 0.8, windup: 1.1, blur: 0.15, back: 1.4, ready: 1.5 },
+  // アプリで広告を見ると、負けた試合の続きを times 回だけできる。time 最低でも残る時間、wait 決めるまで待つ時間
+  revive: { times: 1, time: 20, wait: 8 },
   field: {
     flagZ: 9.2, cover: 0.75, side: 4.7,
     body: { halfWidth: 0.4, stand: 1.72, crouch: 0.95, aim: 1.32, low: 0.6 },

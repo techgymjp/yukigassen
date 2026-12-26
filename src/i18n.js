@@ -302,9 +302,33 @@ const T6 = {
   sw: ['Siku mfululizo', 'Rekodi', 'Ongeza kwenye skrini ya mwanzo', 'Gusa kitufe cha Kushiriki cha kivinjari, kisha uchague “Add to Home Screen”.'],
   ta: ['தொடர் நாட்கள்', 'சிறந்தது', 'முகப்புத் திரையில் சேர்', 'உலாவியின் பகிர் பொத்தானைத் தட்டி, “முகப்புத் திரையில் சேர்” என்பதைத் தேர்ந்தெடுங்கள்.'],
 };
+// ポーズと、アプリの復活、広告
+const KEYS7 = ['pause', 'resume', 'toTitle', 'revive', 'reviveAd', 'giveUp', 'revived', 'policy', 'adSet'];
+const T7 = {
+  ja: ['ひと休み', 'つづける', 'タイトルへ', 'もう一度、起き上がる？', '広告を見て復活', 'あきらめる', '復活1回', 'プライバシーポリシー', '広告の設定'],
+  en: ['Paused', 'Resume', 'Quit to title', 'Get back up?', 'Watch an ad to return', 'Give up', '1 comeback', 'Privacy policy', 'Ad settings'],
+  es: ['En pausa', 'Continuar', 'Ir al título', '¿Te levantas otra vez?', 'Ver un anuncio y volver', 'Rendirse', '1 regreso', 'Política de privacidad', 'Ajustes de anuncios'],
+  pt: ['Em pausa', 'Continuar', 'Ir ao título', 'Levantar de novo?', 'Ver um anúncio e voltar', 'Desistir', '1 retorno', 'Política de privacidade', 'Configurações de anúncios'],
+  de: ['Pause', 'Weiter', 'Zum Titel', 'Wieder aufstehen?', 'Werbung ansehen und zurück', 'Aufgeben', '1 Rückkehr', 'Datenschutzerklärung', 'Werbeeinstellungen'],
+  fr: ['Pause', 'Continuer', 'Écran titre', 'Se relever ?', 'Voir une pub et revenir', 'Abandonner', '1 retour en jeu', 'Politique de confidentialité', 'Paramètres des pubs'],
+  it: ['In pausa', 'Continua', 'Vai al titolo', 'Ti rialzi?', 'Guarda un annuncio e torna', 'Rinuncia', '1 rientro', 'Informativa sulla privacy', 'Impostazioni annunci'],
+  ko: ['일시정지', '계속하기', '타이틀로', '다시 일어날까요?', '광고 보고 복귀', '포기하기', '복귀 1회', '개인정보처리방침', '광고 설정'],
+  'zh-Hant': ['暫停', '繼續', '回到標題', '要再站起來嗎？', '看廣告後回場', '放棄', '回場1次', '隱私權政策', '廣告設定'],
+  id: ['Jeda', 'Lanjutkan', 'Ke layar judul', 'Bangkit lagi?', 'Tonton iklan untuk kembali', 'Menyerah', '1 kali bangkit', 'Kebijakan privasi', 'Setelan iklan'],
+  ru: ['Пауза', 'Продолжить', 'На главную', 'Подняться снова?', 'Вернуться за просмотр рекламы', 'Сдаться', '1 возвращение', 'Политика конфиденциальности', 'Настройки рекламы'],
+  vi: ['Tạm dừng', 'Tiếp tục', 'Về màn hình chính', 'Đứng dậy lần nữa?', 'Xem quảng cáo để trở lại', 'Bỏ cuộc', '1 lần trở lại', 'Chính sách quyền riêng tư', 'Cài đặt quảng cáo'],
+  tr: ['Duraklatıldı', 'Devam et', 'Başlığa dön', 'Yeniden kalkacak mısın?', 'Reklam izle ve dön', 'Vazgeç', '1 geri dönüş', 'Gizlilik politikası', 'Reklam ayarları'],
+  th: ['หยุดพัก', 'เล่นต่อ', 'ไปหน้าแรก', 'ลุกขึ้นอีกครั้งไหม?', 'ดูโฆษณาเพื่อกลับมา', 'ยอมแพ้', 'กลับมา 1 ครั้ง', 'นโยบายความเป็นส่วนตัว', 'ตั้งค่าโฆษณา'],
+  ar: ['إيقاف مؤقت', 'متابعة', 'إلى شاشة البداية', 'هل تنهض من جديد؟', 'شاهد إعلانًا وعُد', 'استسلام', 'عودة واحدة', 'سياسة الخصوصية', 'إعدادات الإعلانات'],
+  hi: ['रुका हुआ', 'जारी रखें', 'शुरुआती स्क्रीन', 'फिर से उठेंगे?', 'विज्ञापन देखकर लौटें', 'हार मानें', '1 बार वापसी', 'गोपनीयता नीति', 'विज्ञापन सेटिंग'],
+  bn: ['বিরতি', 'চালিয়ে যান', 'শুরুর পর্দায়', 'আবার উঠে দাঁড়াবেন?', 'বিজ্ঞাপন দেখে ফিরুন', 'হাল ছাড়ুন', '১ বার ফেরা', 'গোপনীয়তা নীতি', 'বিজ্ঞাপন সেটিংস'],
+  ur: ['وقفہ', 'جاری رکھیں', 'شروع کی اسکرین', 'دوبارہ اٹھیں گے؟', 'اشتہار دیکھ کر واپس آئیں', 'ہار مان لیں', '1 بار واپسی', 'رازداری کی پالیسی', 'اشتہار کی ترتیبات'],
+  sw: ['Imesitishwa', 'Endelea', 'Skrini ya mwanzo', 'Utainuka tena?', 'Tazama tangazo urudi', 'Kata tamaa', 'Kurudi mara 1', 'Sera ya faragha', 'Mipangilio ya matangazo'],
+  ta: ['இடைநிறுத்தம்', 'தொடர்', 'முதல் திரைக்கு', 'மீண்டும் எழுவீர்களா?', 'விளம்பரம் பார்த்து திரும்பு', 'கைவிடு', '1 முறை மீண்டும்', 'தனியுரிமைக் கொள்கை', 'விளம்பர அமைப்புகள்'],
+};
 export const LANGS = Object.keys(T);
 export const RTL = ['ar', 'ur'];
-export const text = lang => Object.fromEntries([...KEYS.map((k, i) => [k, T[lang][i]]), ...KEYS2.map((k, i) => [k, T2[lang][i]]), ...KEYS3.map((k, i) => [k, T3[lang][i]]), ...KEYS4.map((k, i) => [k, T4[lang][i]]), ...KEYS5.map((k, i) => [k, T5[lang][i]]), ...KEYS6.map((k, i) => [k, T6[lang][i]])]);
+export const text = lang => Object.fromEntries([...KEYS.map((k, i) => [k, T[lang][i]]), ...KEYS2.map((k, i) => [k, T2[lang][i]]), ...KEYS3.map((k, i) => [k, T3[lang][i]]), ...KEYS4.map((k, i) => [k, T4[lang][i]]), ...KEYS5.map((k, i) => [k, T5[lang][i]]), ...KEYS6.map((k, i) => [k, T6[lang][i]]), ...KEYS7.map((k, i) => [k, T7[lang][i]])]);
 export function detect(saved, prefs = navigator.languages || [navigator.language]) {
   if (LANGS.includes(saved)) return saved;
   for (const p of prefs) {
@@ -315,4 +339,4 @@ export function detect(saved, prefs = navigator.languages || [navigator.language
   }
   return 'en';
 }
-for (const l of LANGS) if (T[l].length !== KEYS.length || T[l].some(v => !v) || T2[l]?.length !== KEYS2.length || T3[l]?.length !== KEYS3.length || T4[l]?.length !== KEYS4.length || T5[l]?.length !== KEYS5.length || T6[l]?.length !== KEYS6.length) console.error('i18n: 文言の数が合わない', l);
+for (const l of LANGS) if (T[l].length !== KEYS.length || T[l].some(v => !v) || T2[l]?.length !== KEYS2.length || T3[l]?.length !== KEYS3.length || T4[l]?.length !== KEYS4.length || T5[l]?.length !== KEYS5.length || T6[l]?.length !== KEYS6.length || T7[l]?.length !== KEYS7.length) console.error('i18n: 文言の数が合わない', l);

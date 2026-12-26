@@ -436,6 +436,11 @@ export class View {
     this.prints.forEach(p => { p.m.count = 0; p.at = 0; }); F.walls.forEach((w, i) => this.setWall(i, CFG.wall.rows));
     this.eyes.forEach(e => { e.x = null; });
   }
+  /** 負けた試合の続きへ戻る。生きている人の雪を落とし、旗を立て直す */
+  revive(match) {
+    for (const a of match.actors) { const f = this.men[a.no]; f.cheer = 0; if (a.alive) { f.setSnow(0); f.hitT = 9; } }
+    for (const f of this.flags) { f.g.position.set(0, 0, f.side * F.flagZ); f.g.rotation.set(0, 0, 0); }
+  }
   man(match, a) { return this.men[a.no]; }
   draw(match, time, dt, ui = {}) {
     this.noFlag = !!match.stock; const over = match.over, duo = !!(ui.duel && match.rival);

@@ -1,0 +1,8 @@
+{
+  "appId": "jp.techgym.yukigassen",
+  "appName": "雪合戦",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#79bdf0"
+  }
+}

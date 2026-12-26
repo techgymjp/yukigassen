@@ -1,4 +1,4 @@
-// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety|lesson|lessonpc|photo|days|offline] （先に python3 -m http.server 8123）
+// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety|lesson|lessonpc|photo|days|offline|pause|app] （先に python3 -m http.server 8123）
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 const [mode, out] = [process.argv[2], process.argv[3] || '/tmp'];
@@ -206,6 +206,50 @@ if (mode === 'offline') {
   await p.reload(); await p.waitForSelector('#title:not([hidden])');
   await p.tap('#howBtn'); await p.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = async () => { window.__asked = true; }; dispatchEvent(e); }); await p.tap('#install'); ok(await p.evaluate(() => window.__asked && document.getElementById('install').hidden), '遊び方ページからホーム画面に追加できる');
   const q = await open({ ...phone, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await q.tap('#howBtn'); await q.tap('#install'); ok(await q.locator('#installTip').isVisible(), 'iPhoneではやり方を出す'); await q.screenshot({ path: out + '/ios.png' });
+}
+if (mode === 'pause') {
+  const p = await open(phone), g = f => p.evaluate(f); await begin(p, '#start'); await p.waitForFunction(() => __game.match.time > 0.2);
+  ok(await p.locator('#pauseBtn').isVisible() && !await p.locator('#mute').isVisible(), '試合中は右上がポーズになる');
+  await p.tap('#pauseBtn'); const t0 = await g(() => __game.match.time); await p.waitForTimeout(700); ok(await p.locator('#pause').isVisible() && await g(() => __game.match.time) === t0, 'ポーズ中は試合が進まない'); await p.screenshot({ path: out + '/pause.png' });
+  await p.tap('#resume'); await p.waitForFunction(t => __game.match.time > t, t0); ok(true, 'つづきから始まる');
+  await g(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); ok(await p.locator('#pause').isVisible(), '別のアプリへ移ると止まる');
+  await g(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }); await p.tap('#quit'); ok(await p.locator('#title').isVisible(), 'タイトルへ戻れる');
+  ok(await g(() => document.getElementById('appInfo').hidden), 'Web版にアプリ用の表示は出ない');
+}
+if (mode === 'app') {
+  // 端末の機能と広告の偽物を入れて、アプリの中と同じ動きをさせる
+  const fake = () => {
+    const L = {}, log = window.__log = []; window.__earn = true; const fire = (n, d) => (L[n] || []).forEach(f => f(d)), add = (n, f) => { (L[n] ??= []).push(f); }; window.__back = () => fire('backButton');
+    const full = (name, shut) => async () => { log.push(name); setTimeout(() => { if (name === 'reward') { fire('onRewardedVideoAdShowed'); if (window.__earn) fire('onRewardedVideoAdReward'); } fire(shut); }, 60); };
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
+      App: { addListener: add, exitApp: () => log.push('exit') }, Share: { share: async d => { window.__shared = d; } }, Filesystem: { writeFile: async d => { window.__file = d; return { uri: 'file:///cache/' + d.path }; } },
+      AdMob: { addListener: add, initialize: async () => {}, requestConsentInfo: async () => ({ status: 'NOT_REQUIRED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' }), prepareInterstitial: async () => {}, prepareRewardVideoAd: async () => {},
+        showInterstitial: full('inter', 'interstitialAdDismissed'), showRewardVideoAd: full('reward', 'onRewardedVideoAdDismissed'), showBanner: async () => { log.push('banner+'); fire('bannerAdSizeChanged', { height: 60 }); }, resumeBanner: async () => log.push('banner+'), hideBanner: async () => log.push('banner-'), showPrivacyOptionsForm: async () => log.push('privacy') } } };
+  };
+  const c0 = await browser.newContext(phone); await c0.close();
+  const launch = async (url, before) => { const ctx = await browser.newContext({ ...phone, viewport: { width: 360, height: 640 } }), p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('yuki.taught', '1')); await p.addInitScript(fake); if (before) await before(p); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text())); await p.goto(url); await p.waitForSelector('#title:not([hidden])'); return p; };
+  const p = await launch(URL + '#debug'); await p.evaluate(() => { const v = __game.view; v.maxRatio = v.minRatio = v.ratio = 0.3; v.resize(); v.sun.castShadow = false; });
+  const log = async () => p.evaluate(() => __log.splice(0).join(' ')), see = id => p.waitForSelector(`#${id}:not([hidden])`, { timeout: 15000 }), back = () => p.evaluate(() => __back());
+  ok(await log() === 'banner+', '題名の画面にバナー');
+  await p.tap('#howBtn'); ok(await p.locator('#policy').isVisible() && await p.locator('#adSet').isVisible() && await log() === '', '遊び方ページに方針と広告の設定。開くときは全画面広告なし'); await back(); await see('title'); ok((await log()).includes('inter'), '遊び方から戻るときに全画面広告');
+  await p.tap('#start'); await see('hud'); let l = await log(); ok(/inter/.test(l) && l.endsWith('banner-'), '始めるときに全画面広告。試合中はバナーなし ' + l);
+  await p.waitForFunction(() => __game.match.time > 0); await back(); await see('pause'); ok(await log() === 'banner+', '戻るボタンでポーズ。バナーあり'); await p.tap('#resume'); await see('hud'); ok((await log()).includes('inter'), '再開で全画面広告');
+  const lose = () => p.evaluate(() => { const m = __game.match, f = m.actors.find(a => a.team < 0 && a.alive); for (let i = 0; i < 9 && !m.over; i++) m.knock(m.me, { from: f }); });
+  await lose(); await see('revive'); await p.waitForTimeout(100); await p.screenshot({ path: out + '/revive.png' }); await log(); await p.tap('#reviveAd'); await see('hud'); ok((await log()).includes('reward'), '負けたあと、広告を見ると続きができる');
+  let m = await p.evaluate(() => { const m = __game.match; return [!m.over, m.me.alive, m.me.human, m.revived, m.left >= 19, m.side(1).length, m.side(-1).length].join(); }); ok(m === 'true,true,true,1,true,1,3', '起き上がるのは自分だけ。相手はそのまま ' + m);
+  await p.waitForFunction(() => __game.match.me.state === 'hide', null, { timeout: 15000 }); await p.waitForFunction(() => __game.match.me.guard === 0, null, { timeout: 15000 });
+  await lose(); await see('result'); ok((await p.textContent('#where')).includes('復活1回') && !(await log()).includes('reward'), '2回目は復活なし。結果に復活1回と出る'); await p.waitForTimeout(300); await p.screenshot({ path: out + '/result.png' });
+  await p.waitForFunction(() => !!__game.card); await p.tap('#share'); await p.waitForFunction(() => !!window.__shared); m = await p.evaluate(() => [__shared.files[0], /復活1回/.test(__shared.text), /#techgym/.test(__shared.text), /https:\/\/techgymjp/.test(__shared.text), __file.directory, atob(__file.data).slice(6, 10)].join()); ok(m === 'file:///cache/yukigassen.jpg,true,true,true,CACHE,JFIF', '共有メニューに写真と文を渡す ' + m);
+  await p.tap('#again'); await see('hud'); ok((await log()).includes('inter'), 'もう一度で全画面広告'); await p.waitForFunction(() => __game.match.time > 0); await p.evaluate(() => { window.__earn = false; }); await lose(); await see('revive'); await p.tap('#reviveAd'); await see('result'); ok(!await p.evaluate(() => __game.match.revived), '広告を途中で閉じたら復活しない');
+  // 旗を取られて負けたときも、旗が戻って続く
+  await p.evaluate(() => { window.__earn = true; }); await p.tap('#again'); await see('hud'); await p.waitForFunction(() => __game.match.time > 0); await p.evaluate(() => { const m = __game.match, f = m.actors.find(a => a.team < 0); f.x = 0; f.z = 8.2; f.state = 'dive'; f.t = 9; f.spot = 'flag'; f.goal = { to: 'flag', x: 0, z: 9.2 }; f.vz = 1; }); await see('revive'); await p.tap('#reviveAd'); await see('hud'); await p.waitForTimeout(400); ok(await p.evaluate(() => !__game.match.over && !__game.match.actors.some(a => a.state === 'dive')), '旗を取られたあとも続きができる');
+  await back(); await see('pause'); await log(); await p.tap('#quit'); await see('title'); ok((await log()).includes('inter'), 'ポーズから題名へ戻るときに全画面広告'); await p.waitForTimeout(100); await p.screenshot({ path: out + '/title.png' }); await back(); ok((await log()).includes('exit'), '題名で戻るボタンを押すと終わる');
+  const bad = await p.evaluate(async () => {
+    const { LANGS, text } = await import('./src/i18n.js'), $ = id => document.getElementById(id), sel = $('langSel'), r = [], limit = innerHeight - 60;
+    for (const l of LANGS) { sel.value = l; sel.dispatchEvent(new Event('change')); for (const id of ['title', 'pause', 'revive']) { for (const o of ['title', 'pause', 'revive', 'how', 'result']) $(o).hidden = o !== id; for (const b of $(id).querySelectorAll('button, h1, h2, .lang')) { const q = b.getBoundingClientRect(); if (q.width && (q.bottom > limit || q.top < 0 || q.left < 0 || q.right > innerWidth || b.scrollWidth > b.clientWidth + 1)) r.push(`${l}:${id}:${b.id || b.tagName}`); } } } return r; });
+  ok(!bad.length, '低い画面とバナーでも、20言語のボタンが隠れない ' + bad);
+  const q = await launch(URL + '#debug', p => p.route('**/src/build.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const BUILD = { ads: 'production', version: 'v' };" }))); await q.tap('#start'); await q.waitForSelector('#hud:not([hidden])'); const ids = await q.evaluate(async () => (await (await fetch('src/ads.js')).text()).match(/production: \{ banner: '(.*?)', inter: '(.*?)', reward: '(.*?)'/).slice(1)); ok(ids.some(Boolean) || await q.evaluate(() => __log.length === 0), '本番の広告IDが空なら、何も出さずに遊べる');
+  const w = await launch(URL + 'www/#debug'); await w.tap('#start'); await w.waitForSelector('#hud:not([hidden])'); ok(await w.evaluate(async () => !window.__game && !document.getElementById('install') && !(await navigator.serviceWorker.getRegistration('/www/'))), 'アプリ用のファイルにWeb版だけの物が入っていない');
 }
 ok(!errors.length, 'エラーなし ' + errors.join(' | '));
 await browser.close();

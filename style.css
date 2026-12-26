@@ -1,4 +1,4 @@
-:root { --ink: #14365f; --blue: #1f6fe0; --red: #e2382f; --sun: #ffd23e; }
+:root { --st: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); --sb: calc(max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) + var(--banner-h, 0px)); --banner-h: 0px; --ink: #14365f; --blue: #1f6fe0; --red: #e2382f; --sun: #ffd23e; }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #79bdf0; color: var(--ink); }
@@ -14,7 +14,7 @@ button:active, .btn:active { transform: translateY(2px); }
 .track { width: 200px; height: 12px; border-radius: 6px; background: #ffffff70; overflow: hidden; }
 .track i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }
 
-#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: max(72px, calc(env(safe-area-inset-top) + 48px)) 20px max(28px, env(safe-area-inset-bottom)); }
+#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: max(72px, calc(var(--st) + 48px)) 20px max(28px, calc(var(--sb) + 14px)); }
 h1 { margin: 0; max-width: 12em; text-align: center; text-wrap: balance; font-size: clamp(40px, 12vw, 76px); line-height: 1.12; font-weight: 900; color: #fff; text-shadow: 0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink), 0 8px 0 var(--ink); }
 :lang(de) h1 { font-size: clamp(28px, 9.2vw, 76px); }
 :lang(ja) h1, :lang(ko) h1, :lang(zh-Hant) h1 { font-size: clamp(64px, 21vw, 120px); }
@@ -24,7 +24,7 @@ h1 { margin: 0; max-width: 12em; text-align: center; text-wrap: balance; font-si
 select { font: inherit; font-weight: 600; color: inherit; border: 0; background: none; min-height: 48px; flex: 1; }
 
 #how { position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #eaf3fd; }
-.sheet { max-width: 620px; margin: auto; padding: max(64px, calc(env(safe-area-inset-top) + 24px)) 22px max(32px, env(safe-area-inset-bottom)); }
+.sheet { max-width: 620px; margin: auto; padding: max(64px, calc(var(--st) + 24px)) 22px max(32px, calc(var(--sb) + 20px)); }
 h2 { margin: 0 0 12px; font-size: 32px; line-height: 1.2; font-weight: 900; }
 .sheet p { margin: 0 0 18px; }
 .goal { font-size: 21px; font-weight: 800; color: var(--blue); }
@@ -32,7 +32,7 @@ h2 { margin: 0 0 12px; font-size: 32px; line-height: 1.2; font-weight: 900; }
 .sheet .main { width: 100%; }
 html:not(.pc) .pcOnly, .pc .phoneOnly { display: none; }
 
-#result { position: fixed; inset: 0; display: grid; overflow-y: auto; padding: 20px 16px max(20px, env(safe-area-inset-bottom)); }
+#result { position: fixed; inset: 0; display: grid; overflow-y: auto; padding: 20px 16px max(20px, calc(var(--sb) + 14px)); }
 .card { width: min(380px, 100%); background: #fff; border-radius: 28px; padding: 22px 20px; text-align: center; display: grid; gap: 12px; }
 .card h2 { margin: 0; color: var(--red); } .won h2 { color: var(--blue); }
 #score { font-size: 60px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -48,13 +48,13 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 .banner b { font-size: clamp(20px, 6.4vw, 28px); line-height: 1.2; font-weight: 900; }
 .banner.go { animation: banner 2.6s both; }
 @keyframes banner { 0% { opacity: 0; transform: translateX(-30%); } 10%, 78% { opacity: .94; transform: none; } 100% { opacity: 0; transform: translateX(30%); } }
-.pips { position: absolute; top: max(16px, env(safe-area-inset-top)); display: flex; gap: 6px; padding: 8px 10px; border-radius: 20px; }
+.pips { position: absolute; top: max(16px, var(--st)); display: flex; gap: 6px; padding: 8px 10px; border-radius: 20px; }
 .pips i { width: 20px; height: 20px; border-radius: 50%; background: #0003; }
 .pips .on { background: #fff; }
 .me { left: 14px; background: var(--blue); } .foe { left: 118px; background: var(--red); }
-#mute { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 46px; min-height: 46px; padding: 11px; border-radius: 50%; background: #ffffffd9; }
+#mute { position: fixed; top: max(12px, var(--st)); right: 12px; width: 46px; min-height: 46px; padding: 11px; border-radius: 50%; background: #ffffffd9; }
 #mute svg { width: 24px; } #mute .x, #mute.off .on { display: none; } #mute.off .x { display: inline; }
-.ring { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); width: 220px; height: 22px; margin-left: -110px; border-radius: 11px; background: #14365f; opacity: 0; overflow: hidden; border: 3px solid #14365f; --p: 0; }
+.ring { position: absolute; left: 50%; bottom: max(26px, var(--sb)); width: 220px; height: 22px; margin-left: -110px; border-radius: 11px; background: #14365f; opacity: 0; overflow: hidden; border: 3px solid #14365f; --p: 0; }
 .ring.on { opacity: 1; }
 .ring::before { content: ""; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p)); background: #8fb9e8; }
 .ring[data-stage="0"]::before { background: #bfe0ff; } .ring[data-stage="1"]::before { background: #fff; } .ring[data-stage="2"]::before { background: var(--sun); }
@@ -71,7 +71,7 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 @media (max-height: 560px) { h1, :lang(ja) h1, :lang(ko) h1, :lang(zh-Hant) h1 { font-size: 44px; } #title { padding-top: 20px; gap: 12px; } .menu { grid-template-columns: 1fr 1fr; width: min(460px, 100%); } }
 @media (prefers-reduced-motion: reduce) { #hint { animation: none !important; } }
 
-#time { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 222px; min-width: 56px; text-align: center; font-size: 26px; line-height: 40px; font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; background: var(--ink); border-radius: 20px; padding: 0 12px; }
+#time { position: absolute; top: max(14px, var(--st)); left: 222px; min-width: 56px; text-align: center; font-size: 26px; line-height: 40px; font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; background: var(--ink); border-radius: 20px; padding: 0 12px; }
 #time.hurry { background: var(--sun); color: var(--ink); }
 #danger { position: absolute; bottom: 90px; left: 50%; width: 76px; height: 76px; margin-left: -38px; padding: 16px; border-radius: 50%; background: var(--red); display: none; }
 .danger #danger { display: block; animation: beat .35s infinite alternate; }
@@ -109,7 +109,7 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 .half .pips { padding: 7px 8px; gap: 5px; } .half .pips i { width: 16px; height: 16px; }
 .half .clock { min-width: 46px; text-align: center; font-size: 20px; line-height: 30px; font-weight: 900; color: #fff; background: var(--ink); border-radius: 15px; font-variant-numeric: tabular-nums; }
 .half .clock.hurry { background: var(--sun); color: var(--ink); }
-.half .ring { bottom: max(16px, env(safe-area-inset-bottom)); width: 180px; margin-left: -90px; height: 18px; }
+.half .ring { bottom: max(16px, var(--sb)); width: 180px; margin-left: -90px; height: 18px; }
 .half .banner { top: 34%; padding: 12px 16px; }
 .half .splat { position: absolute; }
 #duo::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: var(--ink); }
@@ -118,10 +118,10 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 
 /* 最初の練習。得点や時間は出さず、今やることだけを見せる */
 .lesson .pips, .lesson #time { display: none; }
-#teach { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 62px); left: 16px; right: 16px; max-width: 520px; margin: auto; padding: 14px 18px; border-radius: 22px; background: var(--ink); color: #fff; text-align: center; }
+#teach { position: absolute; top: calc(max(14px, var(--st)) + 62px); left: 16px; right: 16px; max-width: 520px; margin: auto; padding: 14px 18px; border-radius: 22px; background: var(--ink); color: #fff; text-align: center; }
 #teach p { text-wrap: balance; word-break: auto-phrase; margin: 0 0 10px; font-size: 21px; line-height: 1.4; font-weight: 800; }
 .dots { display: flex; justify-content: center; gap: 8px; } .dots i { width: 28px; height: 6px; border-radius: 3px; background: #ffffff40; } .dots .on { background: var(--sun); }
-#skip { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; min-height: 46px; padding: 8px 18px; pointer-events: auto; background: #ffffffd9; }
+#skip { position: absolute; top: max(12px, var(--st)); left: 12px; min-height: 46px; padding: 8px 18px; pointer-events: auto; background: #ffffffd9; }
 #practice, #install { width: 100%; margin-bottom: 12px; }
 #savePhoto { margin-bottom: 10px; }
 
@@ -131,3 +131,15 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 #week i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 14px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #48627f; background: #edf3fa; }
 #week i[data-team] { color: #fff; } #week i[data-team="1"] { background: var(--blue); } #week i[data-team="-1"] { background: var(--red); } #week i[data-team="0"] { background: #6b8199; }
 #week i:last-child { outline: 3px solid var(--sun); outline-offset: 1px; }
+
+/* ポーズと、アプリの復活。試合の画面を後ろに残す */
+.ask { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px 16px max(20px, calc(var(--sb) + 14px)); background: #14365f80; }
+.ask .card { gap: 14px; } .ask h2 { color: var(--ink); text-wrap: balance; word-break: auto-phrase; }
+.ask .track { width: 100%; background: #e3eefb; } #reviveBar { background: var(--sun); transition: none; }
+/* 右上のボタンは、試合中はポーズ、ほかの画面では音 */
+#pauseBtn { position: fixed; top: max(12px, var(--st)); right: 12px; width: 46px; min-height: 46px; padding: 11px; border-radius: 50%; background: #ffffffd9; }
+#pauseBtn svg { width: 24px; }
+body:not([data-screen="play"]) #pauseBtn, body[data-screen="play"] #mute, body[data-screen="load"] #mute { display: none; }
+#appInfo { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin: 22px 0 0; font-size: 14px; color: #48627f; } #appInfo a { color: inherit; padding: 12px 0; } #appInfo button { min-height: 44px; font-size: 14px; }
+/* アプリのバナー広告が出ている低い画面では、写真を小さくして押すボタンを残す */
+@media (max-height: 760px) { .ads #photo { width: auto; height: 130px; margin: auto; } .ads .card { gap: 8px; padding: 14px 16px; } .ads #title { padding-top: 60px; } }
