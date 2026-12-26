@@ -1,7 +1,6 @@
-import { CFG } from './config.js';
 import { Match, MIN_HOLD, MAX_HOLD, ballStage } from './sim.js';
 import { View } from './view.js';
-import { loadAudio, unlock, suspend, setMuted, play } from './audio.js';
+import { loadAudio, unlock, suspend, setMuted, play, startMusic, mixMusic, audioState } from './audio.js';
 import { LANGS, RTL, text, detect } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -30,27 +29,28 @@ function show(s) {
   screen = s; document.body.dataset.screen = s;
   for (const id of ['title', 'how', 'result']) $(id).hidden = id !== s;
   $('hud').hidden = s !== 'play';
+  if (s !== 'play') mixMusic(s === 'title' || s === 'how' ? 0.75 : 0.6, 0);
 }
 function drawMute() { $('mute').classList.toggle('off', muted); $('mute').setAttribute('aria-pressed', String(!muted)); setMuted(muted); }
 $('mute').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); drawMute(); unlock(); play('tap'); };
 drawMute();
 
+const touchMusic = () => { unlock(); startMusic(); };
 function pips() {
-  for (const [id, a] of [['pipsMe', match.player], ['pipsFoe', match.enemy]]) [...$(id).children].forEach((d, i) => d.classList.toggle('on', i < a.hits));
+  for (const [id, team] of [['pipsMe', 1], ['pipsFoe', -1]]) { const n = match.side(team).length; [...$(id).children].forEach((d, i) => d.classList.toggle('on', i < n)); }
 }
 function start() {
-  unlock(); play('start');
-  match = new Match(); acc = 0; endAt = 0; finger = null; keyHold = false;
-  view.bits = []; for (const f of [view.me, view.foe]) { f.setSnow(0); f.cheer = 0; f.hitT = 9; }
-  $('splat').className = ''; pips(); show('play');
+  touchMusic(); play('start');
+  match = new Match(); acc = 0; endAt = 0; photoAt = 0; photo = ''; slow = 1; letGo();
+  view.reset(); $('splat').className = ''; $('hud').classList.remove('danger'); pips(); show('play');
 }
 $('start').onclick = start; $('again').onclick = start;
-$('howBtn').onclick = () => { unlock(); play('tap'); show('how'); $('how').scrollTop = 0; };
+$('howBtn').onclick = () => { touchMusic(); play('tap'); show('how'); $('how').scrollTop = 0; };
 $('howBack').onclick = () => { play('tap'); show('title'); };
-$('home').onclick = () => { play('tap'); match = new Match(); view.me.cheer = view.foe.cheer = 0; view.me.setSnow(0); view.foe.setSnow(0); show('title'); };
+$('home').onclick = () => { play('tap'); match = new Match(); view.reset(); show('title'); };
 
 // ---- シェア ----
-const shareText = () => t[match.winner === match.player ? 'shareWin' : 'shareLose'].replace('{s}', `${match.player.hits}-${match.enemy.hits}`) + ' #techgym';
+const shareText = () => t[['shareLose', 'shareDraw', 'shareWin'][match.over.team + 1]].replace('{s}', `${match.side(1).length}-${match.side(-1).length}`) + ' #techgym';
 $('share').onclick = async () => {
   play('tap');
   const s = shareText();
@@ -65,38 +65,45 @@ $('copy').onclick = async () => {
   $('copy').textContent = t.copied;
 };
 
-// ---- 操作。押し続けて握り、はじいて投げる ----
+// ---- 操作。さっとはじくと走る。握ってからはじくと投げる ----
 let finger = null, keyHold = false;
-function tryThrow(aim) {
-  if (match.pause > 0 || match.winner) return false;
-  if (match.player.throwBall(aim)) { store.set('threw', '1'); return true; }
+const angle = (a, b) => { const d = Math.abs(a - b) % 6.2832; return d > Math.PI ? 6.2832 - d : d; };
+/** 直前0.1秒の動きから、はじいた向き（画面上、上が0）を出す。はじいていなければ null */
+function flick(f, now) {
+  const from = f.pts.find(p => now - p.t < 100) || f.pts[0], last = f.pts.at(-1), dx = last.x - from.x, dy = from.y - last.y;
+  return Math.hypot(dx, dy) < 32 ? null : Math.atan2(dx, dy);
+}
+const toward = (x, y, z) => { const me = match.me, [ax, ay] = view.project(me.x, 0.9, me.z), [bx, by] = view.project(x, y, z); return Math.atan2(bx - ax, ay - by); };
+function runTo(dir) {
+  const best = match.options(match.me).map(o => { const behind = o.z > match.me.z + 1; return { o, e: angle(dir, behind ? Math.PI : toward(o.x, 0.4, o.z)), d: o.d }; })
+    .filter(c => c.e < 1).map(c => ({ ...c, cost: c.e + c.d * 0.05 - (c.o.to === 'flag' ? 0.45 : 0) })).sort((p, q) => p.cost - q.cost)[0];
+  if (best && match.run(match.me, best.o)) { store.set('ran', '1'); return true; }
   return false;
 }
-function flick(f, now) {
-  // 直前0.1秒の動きで判断する
-  const from = f.pts.find(p => now - p.t < 100) || f.pts[0], last = f.pts.at(-1);
-  const dx = last.x - from.x, dy = from.y - last.y, dist = Math.hypot(dx, dy);
-  if (dist < 32 || dy < dist * 0.35) return false;
-  // まっすぐ上でも、相手の位置へ向けてでも当たるように、ずれの小さいほうを使う
-  const [ex, ey] = view.project(0, 1.2, -CFG.field.z);
-  const a = Math.atan2(dx, dy), toFoe = Math.atan2(ex - from.x, Math.max(60, from.y - ey));
-  const e1 = a, e2 = a - toFoe, err = Math.abs(e1) < Math.abs(e2) ? e1 : e2;
-  const over = Math.sign(err) * Math.max(0, Math.abs(err) - 0.26);
-  return { aim: Math.max(-2.5, Math.min(2.5, over * 3)) };
+function throwTo(dir) {
+  const me = match.me;
+  // はじいた向きにいちばん近い相手をねらう。立っている相手を少し優先
+  const foe = match.foes(me).map(f => ({ f, e: angle(dir, toward(f.x, 1.2, f.z)) })).map(c => ({ ...c, cost: c.e - (c.f.exposed ? 0.22 : 0) })).sort((p, q) => p.cost - q.cost)[0];
+  let at = foe?.f;
+  if (!foe || foe.e > 0.55) { const a = Math.max(-1.2, Math.min(1.2, dir)); at = { x: me.x + Math.sin(a) * 9, z: me.z - Math.cos(a) * 9 }; }
+  if (match.throwAt(me, at)) { store.set('threw', '1'); return true; }
+  return false;
 }
 const stage = $('stage');
 stage.addEventListener('pointerdown', e => {
   if (screen !== 'play' || finger || e.button > 0) return;
   e.preventDefault(); unlock();
   try { stage.setPointerCapture(e.pointerId); } catch { /* 古い端末 */ }
-  finger = { id: e.pointerId, pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }], done: false };
+  finger = { id: e.pointerId, pts: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }], at: e.timeStamp, done: false };
 });
 stage.addEventListener('pointermove', e => {
   if (!finger || e.pointerId !== finger.id || finger.done) return;
-  const now = performance.now();
+  const now = e.timeStamp;   // 描画が遅れても、指が動いた本当の時刻で判断する
   finger.pts.push({ x: e.clientX, y: e.clientY, t: now }); if (finger.pts.length > 24) finger.pts.shift();
-  const f = flick(finger, now);
-  if (f && match.player.hold >= MIN_HOLD && tryThrow(f.aim)) finger.done = true;
+  const dir = flick(finger, now);
+  if (dir === null) return;
+  const quick = now - finger.at < 240 || match.me.hold < MIN_HOLD;
+  if (quick ? runTo(dir) : Math.abs(dir) < 1.3 && throwTo(dir)) finger.done = true;
 });
 const lift = e => { if (finger && e.pointerId === finger.id) finger = null; };
 stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift); stage.addEventListener('lostpointercapture', lift);
@@ -105,7 +112,10 @@ document.addEventListener('touchmove', e => { if (screen === 'play') e.preventDe
 addEventListener('keydown', e => {
   if (screen !== 'play') return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { keyHold = true; unlock(); } }
-  if (e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat && tryThrow(0)) keyHold = false; }
+  const dir = { ArrowUp: 0, ArrowRight: Math.PI / 2, ArrowDown: Math.PI, ArrowLeft: -Math.PI / 2 }[e.code];
+  if (dir === undefined) return;
+  e.preventDefault(); if (e.repeat) return;
+  if (!keyHold) runTo(dir); else if (dir === 0 && throwTo(0)) keyHold = false;
 });
 addEventListener('keyup', e => { if (e.code === 'Space') { if (screen === 'play') e.preventDefault(); keyHold = false; } });
 const letGo = () => { finger = null; keyHold = false; };
@@ -113,45 +123,52 @@ addEventListener('blur', letGo);
 document.addEventListener('visibilitychange', () => { letGo(); last = 0; if (document.hidden) suspend(); else unlock(); });
 
 // ---- 試合の出来事を、音と見た目にする ----
-let endAt = 0, squeakAt = 0;
+let endAt = 0, squeakAt = 0, stepAt = 0, tickAt = 0, photoAt = 0, photo = '', slow = 1;
+const near = p => Math.max(0.25, 1 - Math.abs(p.z - match.me.z) / 16);
 function handle(ev) {
-  const b = ev.ball, mine = ev.who === match.player;
+  const b = ev.ball, mine = ev.who === match.me;
   if (ev.type === 'stage' && mine) play('tick', { rate: 0.85 + ev.stage * 0.25 });
-  if (ev.type === 'windup') play('warn');
-  if (ev.type === 'throw') play('throw', { rate: 0.8 + b.stage * 0.25, vol: mine ? 1 : 0.7 });
-  if (ev.type === 'wall' || ev.type === 'ground') { play('thud', { vol: 0.7 }); view.burst(b.x, Math.max(0.1, b.y), b.z, 12, 1.8); }
-  if (ev.type === 'crumble') { play('crumble'); view.burst(b.x, b.y, b.z, 14, 1.2); }
-  if (ev.type === 'hit') { play('paff', { rate: 1.1 - b.stage * 0.1 }); view.burst(b.x, b.y, b.z, 70, 3.2, Math.sign(b.vz) * -0.8); }
-  if (ev.type === 'score') {
-    const f = ev.foe === match.player ? view.me : view.foe;
-    f.hitT = 0; f.setSnow(ev.foe === match.player ? match.enemy.hits : match.player.hits);
-    if (f === view.me) { view.shake = 1; $('splat').className = 'on'; navigator.vibrate?.(60); }
-    else navigator.vibrate?.(20);
-    pips();
+  if (ev.type === 'windup' && ev.who.team < 0) play('warn', { vol: ev.who.target === match.me ? 1 : 0.35 });
+  if (ev.type === 'throw') play('throw', { rate: 0.8 + b.stage * 0.25, vol: mine ? 1 : 0.5 * near(ev.who) + 0.15 });
+  if (ev.type === 'wall' || ev.type === 'ground') { play('thud', { vol: 0.7 * near(b) }); view.burst(b.x, Math.max(0.1, b.y), b.z, 12, 1.6); }
+  if (ev.type === 'crumble') { play('crumble', { vol: near(b) }); view.burst(b.x, b.y, b.z, 14, 1.1); }
+  if (ev.type === 'hit') { play('paff', { rate: 1.1 - b.stage * 0.1, vol: Math.max(0.6, near(b)) }); view.burst(b.x, b.y, b.z, 70, 2.8, Math.sign(b.vz) * -0.8); }
+  if (ev.type === 'out') { const f = view.man(match, ev.who); f.hitT = 0; f.setSnow(3); pips(); if (ev.by === match.me) navigator.vibrate?.(20); }
+  if (ev.type === 'switch' || (ev.type === 'end' && ev.kind === 'out' && ev.team < 0)) { view.shake = 1; navigator.vibrate?.(60); $('splat').className = 'on'; setTimeout(() => { $('splat').className = ''; }, 500); letGo(); }
+  if (ev.type === 'run' && ev.flag) { play(ev.who.team > 0 ? 'flag' : 'alarm'); $('hud').classList.toggle('danger', ev.who.team < 0); }
+  if (ev.type === 'dive') { view.burst(ev.who.x, 0.2, ev.who.z, 30, 1.8); slow = 0.4; }
+  if (ev.type === 'end') {
+    endAt = clock + 2; $('hud').classList.remove('danger');
+    const win = ev.team > 0; play(ev.team ? (win ? 'win' : 'lose') : 'start');
+    // 写真に写す人。旗取りなら飛びこんだ人、全員退場なら最後に雪まみれになった人
+    subject = ev.who || match.side(ev.team || 1)[0]; photoAt = clock + (ev.kind === 'flag' ? 0.02 : 0.35);
+    match.actors.forEach((a, i) => { if (ev.team && a.team === ev.team && a.state !== 'dive') view.men[i].cheer = 1 + i; });
+    if (ev.kind === 'flag') view.burst(ev.who.x, 0.25, ev.who.z + Math.sign(ev.who.vz) * 0.7, 60, 2.2);
   }
-  if (ev.type === 'ready') $('splat').className = '';
-  if (ev.type === 'end') { endAt = match.time + 1.3; (ev.won ? view.me : view.foe).cheer = 1; play(ev.won ? 'win' : 'lose'); }
 }
+let subject = null;
 function finish() {
   endAt = 0; letGo();
-  const won = match.winner === match.player;
-  $('resultHead').textContent = won ? t.win : t.lose; $('result').classList.toggle('won', won);
-  $('score').textContent = `${match.player.hits} - ${match.enemy.hits}`;
-  $('nThrown').textContent = match.player.throws; $('nHit').textContent = match.player.hits;
+  const { team, kind } = match.over;
+  $('resultHead').textContent = team > 0 ? t.win : team < 0 ? t.lose : t.draw; $('result').classList.toggle('won', team > 0);
+  $('kind').textContent = { flag: t.flag, out: t.allOut, time: t.timeUp }[kind];
+  $('score').textContent = `${match.side(1).length} - ${match.side(-1).length}`;
+  $('nThrown').textContent = match.stats.throws; $('nHit').textContent = match.stats.hits;
+  $('photo').src = photo; $('photo').hidden = !photo;
   $('shareBox').hidden = true; $('splat').className = ''; show('result');
 }
 const ring = $('ring'), hint = $('hint');
-let ringKey = '';
-function drawRing() {
-  const p = match.player, on = p.hold > 0.02 && !match.winner, k = on ? `${Math.round(p.hold / MAX_HOLD * 60)}` : '';
-  if (k === ringKey) return;
-  ringKey = k; ring.classList.toggle('on', on);
-  if (on) { ring.style.setProperty('--p', p.hold / MAX_HOLD); ring.dataset.stage = ballStage(p.hold); }
+let ringKey = '', clockKey = -1;
+function drawHud() {
+  const p = match.me, on = p.hold > 0.02 && !match.over, k = on ? `${Math.round(p.hold / MAX_HOLD * 60)}` : '';
+  if (k !== ringKey) { ringKey = k; ring.classList.toggle('on', on); if (on) { ring.style.setProperty('--p', p.hold / MAX_HOLD); ring.dataset.stage = ballStage(p.hold); } }
+  const s = Math.ceil(match.left);
+  if (s !== clockKey) { clockKey = s; $('time').textContent = s; $('time').classList.toggle('hurry', s <= 10); }
 }
 
 // ---- 毎フレーム ----
 const STEP = 1 / 60;
-let last = 0, acc = 0, clock = 0, idle = 0;
+let last = 0, acc = 0, clock = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   if (!last) { last = now; return; }
@@ -162,37 +179,47 @@ function frame(now) {
   const dt = Math.min(raw / 1000, 0.1); clock += dt;
   if (screen === 'play') {
     view.adapt(raw);
-    acc += dt;
+    if (match.over && clock > endAt - 1) slow = 1;
+    acc += dt * slow;
     while (acc >= STEP) {
       acc -= STEP;
-      if (!match.pause && !match.winner) match.player.grip(!!(finger && !finger.done) || keyHold);
+      if (!match.over) match.me.grip(!!(finger && !finger.done) || keyHold);
       match.step(STEP);
       for (const ev of match.events) handle(ev);
       match.events.length = 0;
     }
-    const p = match.player;
+    const p = match.me;
     if (p.state === 'grip' && clock > squeakAt) {
       const k = p.hold / MAX_HOLD; squeakAt = clock + 0.24 - k * 0.05;
       play('squeak', { rate: 0.75 + k * 0.95, vol: 0.75 });
-      view.burst(0.45, 1.05, CFG.field.z - 0.35, 2, 0.5);
+      view.burst(p.x + 0.36, 1.15, p.z - 0.33, 2, 0.5);
     }
-    drawRing();
-    hint.dataset.step = store.get('threw') || match.winner ? '' : p.hold >= 0.8 ? 'flick' : 'hold';
-    if (endAt && match.time > endAt) finish();
+    if (p.state === 'run' && clock > stepAt) { stepAt = clock + 0.3; play('steps', { rate: 0.95 + Math.random() * 0.1 }); }
+    if (!match.over && match.left < 10 && clock > tickAt) { tickAt = clock + 1; play('tick', { rate: 0.7, vol: 0.7 }); }
+    if (!match.over && !match.actors.some(a => a.team < 0 && a.goal?.to === 'flag' && (a.state === 'run' || a.state === 'dive'))) $('hud').classList.remove('danger');
+    drawHud();
+    // 曲は、敵陣へ入る、人数が減る、残り時間が少ない、のどれかで熱くなる
+    const heat = Math.min(1, (p.z < 0 ? 0.5 : 0) + (match.side(1).length + match.side(-1).length < 5 ? 0.35 : 0) + (match.left < 20 ? 0.5 : 0) + (p.goal?.to === 'flag' ? 0.5 : 0));
+    mixMusic(match.over ? 0.35 : 0.8, match.over ? 0 : heat);
+    hint.dataset.step = match.over || p.state === 'run' ? '' : !store.get('threw') ? (p.hold >= 0.8 ? 'flick' : 'hold') : !store.get('ran') ? 'run' : '';
+    if (endAt && clock > endAt) return finish();
   }
-  view.draw(match, clock, dt);
+  if (photoAt && clock >= photoAt) { photoAt = 0; try { photo = view.snap(subject); } catch (e) { console.error(e); } }
+  view.draw(match, clock, dt * (screen === 'play' ? slow : 1), { play: screen === 'play', goals: screen === 'play' && match.me.state === 'hide' });
 }
 
 (async () => {
+  $('bar').style.transform = 'scaleX(.05)';
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
   try {
     view = new View($('c'), !isPC);
   } catch (e) { console.error(e); $('loadMsg').textContent = 'WebGL ✕'; return; }
-  await loadAudio(p => { $('bar').style.transform = `scaleX(${p * 0.9})`; });
+  await loadAudio(p => { $('bar').style.transform = `scaleX(${0.1 + p * 0.85})`; });
   // 1回描いて、試合中に準備の引っかかりが出ないようにする
-  view.burst(0, -5, 0, 2, 0); view.mark.visible = true; view.flying[0].g.visible = true; view.r.compile(view.scene, view.cam);
+  view.burst(0, -5, 0, 2, 0); view.mark.visible = view.you.visible = view.goals[0].visible = view.flying[0].g.visible = true; view.r.compile(view.scene, view.cam);
   view.draw(match, 0, 0.016); view.bits = [];
   addEventListener('resize', () => { view.resize(); });
   $('bar').style.transform = 'scaleX(1)'; $('load').hidden = true;
   show('title'); requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.__game = { get match() { return match; }, view };
+  if (location.hash === '#debug') window.__game = { get match() { return match; }, view, audioState, store };
 })();

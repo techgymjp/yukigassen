@@ -32,7 +32,7 @@ h2 { margin: 0 0 12px; font-size: 32px; line-height: 1.2; font-weight: 900; }
 .sheet .main { width: 100%; }
 html:not(.pc) .pcOnly { display: none; }
 
-#result { position: fixed; inset: 0; display: grid; place-items: end center; overflow-y: auto; padding: 20px 16px max(20px, env(safe-area-inset-bottom)); }
+#result { position: fixed; inset: 0; display: grid; overflow-y: auto; padding: 20px 16px max(20px, env(safe-area-inset-bottom)); }
 .card { width: min(380px, 100%); background: #fff; border-radius: 28px; padding: 22px 20px; text-align: center; display: grid; gap: 12px; }
 .card h2 { margin: 0; color: var(--red); } .won h2 { color: var(--blue); }
 #score { font-size: 60px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -66,3 +66,16 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 #splat.on { opacity: .95; transition: none; }
 @media (max-height: 560px) { h1, :lang(ja) h1, :lang(ko) h1, :lang(zh-Hant) h1 { font-size: 44px; } #title { padding-top: 20px; gap: 12px; } .menu { grid-template-columns: 1fr 1fr; width: min(460px, 100%); } }
 @media (prefers-reduced-motion: reduce) { #hint { animation: none !important; } }
+
+#time { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 222px; min-width: 56px; text-align: center; font-size: 26px; line-height: 40px; font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; background: var(--ink); border-radius: 20px; padding: 0 12px; }
+#time.hurry { background: var(--sun); color: var(--ink); }
+#danger { position: absolute; bottom: 90px; left: 50%; width: 76px; height: 76px; margin-left: -38px; padding: 16px; border-radius: 50%; background: var(--red); display: none; }
+.danger #danger { display: block; animation: beat .35s infinite alternate; }
+.danger::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 10px var(--red); }
+@keyframes beat { to { transform: scale(1.16); } }
+#hint[data-step="run"] { opacity: 1; animation: up .55s infinite; }
+#photo { width: 100%; height: auto; border-radius: 16px; display: block; }
+#kind { margin: -8px 0 0; font-weight: 700; }
+.card h2 { font-size: 28px; } #score { font-size: 46px; }
+#result { place-items: center; }
+@media (max-height: 700px) { .card { padding: 14px 16px; gap: 8px; border-radius: 22px; } #photo { width: auto; height: 170px; margin: auto; } #score { font-size: 36px; } .card .main { min-height: 52px; } }

@@ -1,231 +1,372 @@
-// 3D表示。軽さのため、動かない物は1つの形にまとめ、影は丸い板、材質は最も軽いものを使う。
+// 3D表示。動かない物は材質ごとに1つの形へまとめ、描く回数をおさえる。
 import * as T from '../vendor/three.slim.js';
 import { CFG } from './config.js';
 import { ballRadius } from './sim.js';
+import { setDetail, torus, capsule, rnd, lerp, noise, merge, skin, softBox, lump, lathe, snowNormal, courtNormal, skyTexture, hillsTexture, schoolTexture, softDot, canvas } from './make.js';
 
-const lerp = (a, b, t) => a + (b - a) * t;
-const V = (x, y, z) => new T.Vector3(x, y, z);
-
-// 色つきの部品をまとめて1つの形にする。部品 = [形, 色, 位置, 回転, 拡大]
-function merge(parts) {
-  const pos = [], nor = [], col = [], m = new T.Matrix4(), q = new T.Quaternion(), c = new T.Color();
-  for (const [geo, color, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]] of parts) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.applyMatrix4(m.compose(V(...p), q.setFromEuler(new T.Euler(...r)), V(...s)));
-    c.set(color);
-    for (const v of g.attributes.position.array) pos.push(v);
-    for (const v of g.attributes.normal.array) nor.push(v);
-    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new T.BufferAttribute(new Float32Array(nor), 3));
-  g.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 3));
-  return g;
-}
-const box = (w, h, d) => new T.BoxGeometry(w, h, d);
-const ball = (r, a = 14, b = 10) => new T.SphereGeometry(r, a, b);
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const cyl = (a, b, h, n = 10) => new T.CylinderGeometry(a, b, h, n);
-const SNOW = '#f3f8ff', SHADE = '#c9dcf2';
-const TEAM = { blue: ['#1f6fe0', '#123f8c', '#ffd23e'], red: ['#e2382f', '#8f1d1d', '#ffffff'] };
+const box = (w, h, d) => new T.BoxGeometry(w, h, d);
+const PI = Math.PI, F = CFG.field;
+const TEAM = {
+  blue: { coat: '#1c4f9e', coat2: '#15396f', trim: '#e9b62c', pants: '#23272f', helmet: '#1f5fc4' },
+  red: { coat: '#b3221f', coat2: '#7d1716', trim: '#e8e4dc', pants: '#2b2c30', helmet: '#c82a24' },
+};
+const COURT = { w: 13, d: 22 };
 
-function scenery() {
-  const p = [];
-  // 校舎
-  p.push([box(26, 7.5, 3), '#f0dfc0', [-3, 3.7, -27]], [box(26.8, 0.7, 3.8), SNOW, [-3, 7.7, -27]]);
-  p.push([box(4.2, 10, 3.6), '#e6cfa6', [-3, 5, -26.6]], [box(4.8, 0.8, 4.2), SNOW, [-3, 10.3, -26.6]]);
-  p.push([cyl(1, 1, 0.2, 24), '#ffffff', [-3, 8.3, -24.75], [Math.PI / 2, 0, 0]], [box(0.12, 0.75, 0.05), '#33445c', [-3, 8.6, -24.6]], [box(0.55, 0.12, 0.05), '#33445c', [-2.75, 8.3, -24.6]]);
-  p.push([box(2.2, 2.6, 0.2), '#5a7fa3', [-3, 1.3, -24.75]]);
-  for (let y = 0; y < 2; y++) for (let i = 0; i < 8; i++) {
-    const x = -14.4 + i * 2.5 + (i > 3 ? 5 : 0);
-    p.push([box(1.7, 1.6, 0.1), '#5f8fbd', [x, 2.1 + y * 3.2, -25.46]], [box(1.9, 0.16, 0.3), SNOW, [x, 1.24 + y * 3.2, -25.4]]);
-  }
-  // 雪山と木
-  for (const [x, z, s] of [[-9, -17, 1.5], [9, -19, 2], [13, -12, 1.5], [-13, -9, 1.7]]) p.push([ball(1, 10, 6), '#e4effc', [x, 0, z], [0, x, 0], [2.4 * s, 0.7 * s, 1.5 * s]]);
-  for (const [x, z, s] of [[-7.5, -15, 1.1], [7.2, -16, 1.35], [10, -10, 1.1], [-10, -8, 1.25], [5.2, -21, 1], [-6, -2, 1.05], [7, -3, 1.15], [13, -22, 1.5]]) {
-    p.push([cyl(0.18, 0.24, 1.2, 6), '#7a5238', [x, 0.6 * s, z], [0, 0, 0], [s, s, s]]);
-    for (let k = 0; k < 3; k++) {
-      p.push([new T.ConeGeometry(1.35 - k * 0.33, 1.5, 8), '#2f7d5b', [x, (1.7 + k * 0.95) * s, z], [0, k, 0], [s, s, s]]);
-      p.push([new T.ConeGeometry(1.0 - k * 0.26, 0.95, 8), SNOW, [x, (2.02 + k * 0.95) * s, z], [0, k, 0], [s, s, s]]);
-    }
-  }
-  // 鉄棒
-  for (const x of [3.1, 4.5, 5.9]) p.push([cyl(0.06, 0.06, 1.9, 6), '#e36a2c', [x, 0.95, -10.5]]);
-  p.push([cyl(0.045, 0.045, 2.8, 6), '#8fa3b8', [4.5, 1.85, -10.5], [0, 0, Math.PI / 2]]);
-  // 雪の壁。ブロックを積んだ形
-  for (const side of [1, -1]) for (const w of CFG.field.walls) {
-    const rows = w.h > 0.9 ? 3 : 2, bh = w.h / rows;
+/** 雪の地面の高さ。持ち場は平らにし、離れるほど起伏をつける */
+function groundY(x, z) {
+  const far = Math.max(0, Math.min(1, (Math.max(Math.abs(x) - 3, Math.abs(z) - 10)) / 6));
+  return far * far * (noise(x * 0.35 + 40, z * 0.35 + 40) * 0.9 + noise(x * 1.1 + 9, z * 1.1 + 9) * 0.18);
+}
+
+function snowScenery(light) {
+  const p = [], W = '#f4f8fd';
+  // 壁。ブロックを積み、角はくずれて丸い
+  for (const w of F.walls) {
+    const rows = w.h > 0.9 ? 3 : 2, bh = w.h / rows, q = light ? 6 : 7;
     for (let r = 0; r < rows; r++) {
       const n = 3 + r % 2, bw = w.w / n;
-      for (let i = 0; i < n; i++) p.push([box(bw - 0.04, bh - 0.03, w.d - (r % 2) * 0.04), (i + r) % 2 ? '#dbe9f9' : '#eaf3fd', [side * w.x - w.w / 2 + bw * (i + 0.5), bh * (r + 0.5), side * w.z]]);
+      for (let i = 0; i < n; i++) p.push([softBox(bw + 0.015, bh + 0.015, w.d + (rnd() - 0.5) * 0.05, 0.075, q, 0.055, rnd() * 50), i % 2 ? '#e9f0f8' : W, [w.x - w.w / 2 + bw * (i + 0.5), bh * (r + 0.5), w.z + (rnd() - 0.5) * 0.03], [0, (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.025], [1, 1, 1], 2.2]);
     }
-    p.push([box(w.w - 0.06, w.h - 0.06, w.d - 0.12), '#a9c4e2', [side * w.x, w.h / 2, side * w.z]]);
-    p.push([ball(0.5, 12, 6), '#ffffff', [side * w.x, 0, side * w.z], [0, 0, 0], [w.w * 1.15, 0.24, 1.1]]);
+    for (let i = 0; i < 5; i++) p.push([lump(0.3, 12, 8, 0.6, 2, i * 7), W, [w.x + (i / 4 - 0.5) * w.w * 1.05, 0, w.z + (rnd() - 0.5) * 0.3], [0, i, 0], [1.2, 0.34 + rnd() * 0.25, 1.1], 1.5]);
+    for (let i = 0; i < 9; i++) { const s = 0.04 + rnd() * 0.05; p.push([lump(s, 7, 5, 0.7, 2, i), W, [w.x + (rnd() - 0.5) * w.w * 1.7, s * 0.4, w.z + (rnd() - 0.5) * 1.3]]); }
   }
-  return merge(p);
+  // 除雪した雪の山
+  for (const [x, z, s] of [[-10, -19, 1.5], [10.5, -20.5, 1.9], [12, -11, 1.5], [-11, -7, 1.6], [-5, -29.5, 0.9], [3.2, -29.6, 0.8]]) p.push([lump(1, 26, 14, 0.75, 2.6, x), W, [x, 0, z], [0, x, 0], [2.5 * s, 0.85 * s, 1.4 * s], 0.5]);
+  // 校舎の屋根と車寄せ
+  p.push([softBox(27.4, 0.5, 4.6, 0.2, 14, 0.2), W, [-1.5, 10.25, -35.5], [0, 0, 0], [1, 1, 1], 0.4], [softBox(5.1, 0.42, 4, 0.2, 8, 0.15), W, [-1.5, 12.7, -34.9], [0, 0, 0], [1, 1, 1], 0.4], [softBox(4.6, 0.3, 2, 0.14, 8, 0.1), W, [-1.5, 3.1, -32.2]]);
+  // 鉄棒に積もった雪
+  p.push([softBox(1.36, 0.07, 0.09, 0.03, 5, 0.03), W, [4.8, 1.92, -14.5]], [softBox(1.36, 0.07, 0.09, 0.03, 5, 0.03), W, [6.2, 1.52, -14.5]]);
+  return p;
 }
-// 影と校庭の線（光の影響を受けない平らな板）
-function decals() {
-  const p = [], flat = [-Math.PI / 2, 0, 0];
-  for (const side of [1, -1]) for (const w of CFG.field.walls) p.push([new T.CircleGeometry(1, 20), '#a9c6e8', [side * w.x + 0.45, 0.012, side * w.z - 0.25], flat, [w.w * 0.68, 0.62, 1]]);
-  for (const z of [0]) p.push([new T.PlaneGeometry(8, 0.09), '#ff8a5c', [0, 0.011, z], flat]);
-  for (const x of [-4, 4]) p.push([new T.PlaneGeometry(0.09, 15), '#8fb4de', [x, 0.01, 0], flat]);
-  return merge(p);
+function trees(snow, solid, light) {
+  // 雪をかぶった杉。枝を1本ずつ、下へ垂らして付ける
+  for (const [x, z, h] of [[-7.6, -18.5, 7], [8, -20, 8], [10, -12, 6.6], [-9.6, -10, 7.2], [5.2, -27, 6.5], [-8.6, -2, 6.4], [9.2, -4, 6.6], [13.5, -26, 8.5], [-13, -24, 8]]) {
+    const y0 = groundY(x, z);
+    solid.push([cyl(0.03, 0.17, h, 7), '#4b3a2d', [x, y0 + h / 2, z]]);
+    const rows = light ? 11 : 15;
+    for (let r = 0; r < rows; r++) {
+      const t = r / rows, n = Math.round(lerp(9, 4, t)), len = lerp(h * 0.25, 0.22, t ** 0.9), y = y0 + lerp(0.13, 0.99, t) * h;
+      for (let i = 0; i < n; i++) {
+        const a = (i + r * 0.37 + rnd() * 0.35) / n * 2 * PI, L = len * (0.8 + rnd() * 0.35), dr = 0.3 + rnd() * 0.22, c = Math.cos(a), s = Math.sin(a), at = k => [x + s * L * k, y - Math.sin(dr) * L * k, z + c * L * k];
+        const g = new T.ConeGeometry(L * 0.34, L * 1.05, 5); g.rotateX(PI / 2);
+        solid.push([g, ['#1f3a2b', '#27452f', '#1a3126'][i % 3], at(0.5), [dr, a, 0, 'YXZ'], [1, 0.42, 1]]);
+        if (rnd() < 0.86) snow.push([lump(1, 7, 5, 0.8, 1.8, i + r), '#f2f7fd', [at(0.58)[0], at(0.58)[1] + L * 0.09, at(0.58)[2]], [dr, a, 0, 'YXZ'], [L * 0.2, L * 0.075, L * 0.42]]);
+      }
+    }
+    snow.push([lump(0.11, 7, 5, 0.4), '#f2f7fd', [x, y0 + h, z], [0, 0, 0], [1, 1.6, 1]]);
+  }
+}
+function solidScenery() {
+  const p = [];
+  for (const [x, h] of [[4.1, 1.95], [5.5, 1.95], [6.9, 1.55]]) p.push([cyl(0.045, 0.045, h, 8), '#3c6fa0', [x, h / 2, -14.5]]);
+  p.push([cyl(0.03, 0.03, 1.4, 8), '#9aa3ab', [4.8, 1.87, -14.5], [0, 0, PI / 2]], [cyl(0.03, 0.03, 1.4, 8), '#9aa3ab', [6.2, 1.47, -14.5], [0, 0, PI / 2]]);
+  // 車寄せ、入口、雨どい、時計
+  p.push([box(4.4, 0.25, 1.9), '#a59f92', [-1.5, 2.85, -32.2]]); for (const x of [-3.4, 0.4]) p.push([box(0.26, 2.8, 0.26), '#b3ac9d', [x, 1.4, -31.5]]);
+  p.push([box(3.2, 2.5, 0.12), '#2e3d4a', [-1.5, 1.25, -32.98]]); for (const x of [-2.3, -1.5, -0.7]) p.push([box(0.07, 2.5, 0.16), '#8d9499', [x, 1.25, -32.95]]);
+  p.push([box(4.6, 3, 3.4), '#cfc7b6', [-1.5, 11.1, -34.9]]);
+  p.push([cyl(1.02, 1.02, 0.16, 32), '#5c6166', [-1.5, 11.2, -33.15], [PI / 2, 0, 0]], [cyl(0.93, 0.93, 0.18, 32), '#f3f1ea', [-1.5, 11.2, -33.13], [PI / 2, 0, 0]]);
+  for (let i = 0; i < 12; i++) { const a = i / 6 * PI; p.push([box(0.05, i % 3 ? 0.1 : 0.17, 0.02), '#25282b', [-1.5 + Math.sin(a) * 0.79, 11.2 + Math.cos(a) * 0.79, -33.03], [0, 0, -a]]); }
+  p.push([box(0.07, 0.5, 0.02), '#1c1e20', [-1.37, 11.41, -33.02], [0, 0, -0.55]], [box(0.05, 0.74, 0.02), '#1c1e20', [-1.79, 11.42, -33.01], [0, 0, 0.93]]);
+  for (const x of [-14.6, -5.9, 2.9, 11.6]) p.push([cyl(0.07, 0.07, 10, 7), '#9d978a', [x, 5, -33.2]]);
+  p.push([box(26.8, 0.3, 4.2), '#b9b1a1', [-1.5, 9.95, -35.5]]);
+  // 校庭のさく
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) p.push([cyl(0.04, 0.04, 2.3, 6), '#4c6b5a', [s * 14.5, 1.1, -31 + i * 3.4]]);
+  for (const s of [-1, 1]) for (const y of [0.6, 1.4, 2.2]) p.push([cyl(0.025, 0.025, 25, 5), '#4c6b5a', [s * 14.5, y, -12], [PI / 2, 0, 0]]);
+  return p;
 }
 
+const tA = V(), tB = V(), tC = V(), Z = V(0, 0, 1);
+/** 2本の棒を関節でつなぐ。from から to へ届かせ、pole の向きに曲げる */
+function limb(up, low, from, to, l1, l2, pole) {
+  const d = tA.copy(to).sub(from), len = Math.max(0.05, Math.min(l1 + l2 - 0.004, d.length())); d.normalize();
+  const a = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  tB.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+  const mid = tC.copy(from).addScaledVector(d, a).addScaledVector(tB, h);
+  up.position.copy(from); up.quaternion.setFromUnitVectors(Z, tB.copy(mid).sub(from).normalize());
+  low.position.copy(mid); low.quaternion.setFromUnitVectors(Z, tB.copy(from).addScaledVector(d, len).sub(mid).normalize());
+}
+const HIP = 0.88, SH = V(0.215, 0.53, 0.01), ARM = [0.28, 0.25], LEG = [0.43, 0.42];
+
+// 背番号。[横, 縦, 幅, 高さ]
+const DIGIT = { 1: [[0.01, 0, 0.032, 0.14]], 2: [[0, 0.057, 0.09, 0.026], [0.032, 0.028, 0.026, 0.06], [0, 0, 0.09, 0.026], [-0.032, -0.028, 0.026, 0.06], [0, -0.057, 0.09, 0.026]], 3: [[0, 0.057, 0.09, 0.026], [0.032, 0, 0.026, 0.14], [0.005, 0, 0.07, 0.026], [0, -0.057, 0.09, 0.026]] };
 class Fighter {
-  constructor(scene, team, side, mats) {
-    const [main, dark, trim] = TEAM[team];
-    this.side = side;
-    this.root = new T.Group(); this.root.position.z = side * CFG.field.z;
-    if (side < 0) this.root.rotation.y = Math.PI;
-    this.body = new T.Group(); this.root.add(this.body);
-    const add = (geo, mat = mats.lambert, to = this.body) => { const m = new T.Mesh(geo, mat); to.add(m); return m; };
-    // 正面は -z。顔はゴーグルと襟巻きで隠し、体とヘルメットだけが見える
-    add(merge([
-      [cyl(0.25, 0.34, 0.62, 12), main, [0, 0.98, 0]], [cyl(0.345, 0.35, 0.1, 12), dark, [0, 0.7, 0]],
-      [box(0.09, 0.56, 0.02), trim, [0, 0.98, -0.3], [-0.14, 0, 0]],
-      [box(0.36, 0.4, 0.16), dark, [0, 1.02, 0.3]],
-      [ball(0.17), trim, [0, 1.27, 0], [0, 0, 0], [1.45, 0.6, 1.4]], [box(0.13, 0.36, 0.06), trim, [0.13, 1.1, -0.31], [-0.2, 0, 0.1]],
-      [ball(0.235, 16, 12), '#f6cfae', [0, 1.47, -0.01]],
-      [new T.SphereGeometry(0.275, 18, 10, 0, 6.2832, 0, 1.75), main, [0, 1.5, 0.02]],
-      [box(0.08, 0.05, 0.5), trim, [0, 1.76, 0.03]], [box(0.42, 0.14, 0.12), '#1b2c44', [0, 1.49, -0.2]], [box(0.34, 0.05, 0.02), '#7fd0ff', [0, 1.515, -0.265]],
-    ]));
-    this.legs = add(merge([[cyl(0.12, 0.11, 0.6, 8), dark, [-0.15, 0.4, 0]], [cyl(0.12, 0.11, 0.6, 8), dark, [0.15, 0.4, 0]], [box(0.2, 0.16, 0.34), '#33302e', [-0.15, 0.08, -0.05]], [box(0.2, 0.16, 0.34), '#33302e', [0.15, 0.08, -0.05]]]), mats.lambert, this.root);
-    const arm = merge([[cyl(0.1, 0.085, 0.9, 8), main, [0, 0, 0.45], [Math.PI / 2, 0, 0]], [ball(0.12, 8, 6), trim, [0, 0, 0.94]]]);
-    this.arms = [add(arm), add(arm)];
-    this.snow = [];
-    for (const list of [
-      [[0, 1.78, 0.02, 0.2], [0.2, 1.68, 0.05, 0.13], [-0.27, 1.22, 0, 0.14], [0.05, 1.08, -0.27, 0.13]],
-      [[0.27, 1.25, 0.02, 0.17], [-0.16, 1.73, 0.1, 0.16], [-0.16, 0.92, -0.27, 0.15], [0.1, 1.2, 0.35, 0.17], [-0.12, 1.0, 0.38, 0.14]],
-      [[0, 1.85, 0, 0.26], [0.2, 1.02, -0.24, 0.18], [-0.3, 1.02, 0, 0.17], [0.3, 0.95, 0.05, 0.17], [0, 1.22, 0.36, 0.2], [0, 1.27, -0.22, 0.2]],
-    ]) { const m = add(merge(list.map(([x, y, z, r]) => [ball(r, 9, 7), '#ffffff', [x, y, z], [x * 9, y * 5, 0], [1.2, 0.85, 1]]))); m.visible = false; this.snow.push(m); }
-    this.ball = new T.Group();
-    this.ball.add(new T.Mesh(mats.ballGeo, mats.ball), new T.Mesh(mats.ballGeo, mats.outline)); this.ball.children[1].scale.setScalar(1.17);
-    this.body.add(this.ball);
-    this.shadow = new T.Mesh(mats.disc, mats.shadow); this.shadow.position.set(0.2 * side, 0.016, side * CFG.field.z - 0.1); this.shadow.scale.set(0.6, 0.42, 1);
-    scene.add(this.root, this.shadow);
-    this.bp = V(0.4, 0.8, -0.2); this.swing = 0; this.hitT = 9; this.cheer = 0;
-    this.tmp = V(0, 0, 0); this.q = V(0, 0, 1);
+  constructor(scene, team, num, mats) {
+    const c = TEAM[team], parts = [];
+    this.root = new T.Group(); scene.add(this.root);
+    const bone = (list, to = this.root) => { const m = new T.Bone(); to.add(m); parts.push([m, merge(list)]); return m; };
+    // 腰を原点にした上半身。正面は -z
+    const torso = [];
+    // キルティングの上着
+    const prof = [[0.0, -0.12], [0.2, -0.12]], N = mats.light ? 24 : 36;
+    for (let i = 0; i <= N; i++) { const t = i / N, r = t < 0.72 ? lerp(0.205, 0.232, Math.sin(t * 2.2)) : lerp(0.231, 0.085, ((t - 0.72) / 0.28) ** 1.7); prof.push([r * (1 + 0.055 * Math.abs(Math.sin(t * PI * 6)) - 0.03), -0.1 + t * 0.72]); }
+    const coat = lathe(prof, 26), uv = 5;
+    torso.push(
+      [coat, c.coat, [0, 0, 0], [0, 0, 0], [1.02, 1, 0.78], uv],
+      [torus(0.2, 0.022, 7, 26), c.coat2, [0, -0.1, 0], [PI / 2, 0, 0], [1.03, 0.8, 1], uv],
+      [softBox(0.035, 0.66, 0.02, 0.009, 3), c.coat2, [0, 0.24, -0.182], [0, 0, 0], [1, 1, 1], uv],
+      // 首巻き
+      [torus(0.088, 0.045, 9, 22), c.trim, [0, 0.605, -0.005], [PI / 2 + 0.12, 0, 0], [1.08, 1.05, 1.15], 9], [torus(0.084, 0.04, 9, 22), c.trim, [0, 0.655, -0.01], [PI / 2 - 0.1, 0, 0.4], [1.05, 1.05, 1.1], 9],
+      // 目の下までおおう布。素顔は見せない
+      [lump(0.108, 16, 12, 0.08), '#1b1d22', [0, 0.74, -0.012], [0, 0, 0], [0.92, 1.12, 1.02], 9],
+      // 肩の丸みとポケット
+      [lump(0.085, 12, 9, 0.1), c.coat, [0.165, 0.525, 0.005], [0, 0, -0.5], [1.25, 0.9, 1.05], uv], [lump(0.085, 12, 9, 0.1, 2.2, 5), c.coat, [-0.165, 0.525, 0.005], [0, 0, 0.5], [1.25, 0.9, 1.05], uv],
+      [softBox(0.11, 0.025, 0.02, 0.009, 3), c.coat2, [0.115, 0.07, -0.158], [0, -0.45, 0.35], [1, 1, 1], uv], [softBox(0.11, 0.025, 0.02, 0.009, 3), c.coat2, [-0.115, 0.07, -0.158], [0, 0.45, -0.35], [1, 1, 1], uv],
+      // 背番号の布
+      [softBox(0.2, 0.2, 0.012, 0.005, 5), '#ece9e2', [0, 0.33, 0.186], [0.03, 0, 0], [1, 1, 1], uv], ...DIGIT[num].map(([x, y, w, h]) => [box(w, h, 0.012), '#22262e', [x, 0.33 + y, 0.19], [0.03, 0, 0]]),
+    );
+    // 専用ヘルメット。全体に丸く、前に透明な覆いが付く
+    const shell = new T.SphereGeometry(0.147, mats.light ? 20 : 28, mats.light ? 11 : 16, 0, 2 * PI, 0, 1.78);
+    const G = 0.24;
+    torso.push(
+      [shell, c.helmet, [0, 0.8, 0.012], [0.1, 0, 0], [0.96, 1, 1.1], 1, G],
+      [torus(0.144, 0.011, 8, 30), '#1a1c20', [0, 0.77, 0.014], [PI / 2 + 0.1, 0, 0], [0.96, 1.1, 1]],
+      ...[-0.055, 0, 0.055].map(x => [softBox(0.018, 0.012, 0.11, 0.005, 3), '#15171a', [x, 0.938 - Math.abs(x) * 0.25, 0.02], [0.05, 0, -x * 4]]),
+      [softBox(0.014, 0.1, 0.03, 0.006, 3), '#1a1c20', [0.128, 0.71, -0.005], [0.25, 0, 0.1]], [softBox(0.014, 0.1, 0.03, 0.006, 3), '#1a1c20', [-0.128, 0.71, -0.005], [0.25, 0, -0.1]],
+      [softBox(0.2, 0.088, 0.07, 0.034, 7), '#14161a', [0, 0.766, -0.088]],
+    );
+    torso.push([softBox(0.178, 0.066, 0.05, 0.03, 7), '#e0902c', [0, 0.767, -0.105], , , 1, 0.06]);
+    const b = this.body = bone(torso);
+
+    const tube = (r1, r2, len, folds) => { const q = [[0, -r1 * 0.5], [r1 * 0.8, -r1 * 0.35]]; for (let i = 0; i <= 14; i++) { const t = i / 14; q.push([lerp(r1, r2, t) * (1 + folds * Math.abs(Math.sin(t * PI * 3)) - folds / 2), t * len]); } q.push([r2 * 0.6, len + r2 * 0.3], [0, len + r2 * 0.4]); const g = lathe(q, 14); g.rotateX(PI / 2); return g; };
+    const glove = s => [
+      [cyl(0.052, 0.058, 0.07, 14), '#101216', [0, 0, 0.2], [PI / 2, 0, 0]], [softBox(0.095, 0.05, 0.1, 0.024, 5, 0.01), '#17191e', [0, 0, 0.275]],
+      ...[0, 1, 2, 3].map(i => [capsule(0.0135, 0.045), '#17191e', [(i - 1.5) * 0.024, 0.006, 0.342 - Math.abs(i - 1.5) * 0.006], [PI / 2 - 0.35, 0, 0]]),
+      [capsule(0.0145, 0.04), '#17191e', [s * 0.058, 0.01, 0.29], [PI / 2, 0, -s * 0.6]],
+    ];
+    this.arms = [1, -1].map(s => ({ s, up: bone([[tube(0.082, 0.07, ARM[0], 0.09), c.coat, , , , uv]]), low: bone([[tube(0.072, 0.055, 0.18, 0.09), c.coat, , , , uv], ...glove(-s)]) }));
+    this.legs = [1, -1].map(s => ({ s, up: bone([[tube(0.105, 0.082, LEG[0], 0.03), c.pants, , , , 5]]), low: bone([[tube(0.084, 0.078, 0.3, 0.05), c.pants, , , , 5], [cyl(0.075, 0.07, 0.17, 14), '#2a2522', [0, 0, 0.32], [PI / 2, 0, 0], , 6]]),
+      boot: bone([[softBox(0.115, 0.1, 0.28, 0.045, 6, 0.01), '#2a2522', [0, 0.075, -0.05], , , 6], [softBox(0.12, 0.035, 0.29, 0.014, 4), '#0f0f10', [0, 0.018, -0.05]], [softBox(0.1, 0.03, 0.1, 0.014, 4), '#e9f1fa', [0, 0.115, -0.13]]]) }));
+
+    // 雪まみれ。当たるたびに増える
+    this.snow = [
+      [[0, 0.93, 0.03, 0.07], [0.09, 0.88, 0.05, 0.045], [-0.17, 0.6, 0, 0.055], [0.05, 0.38, -0.17, 0.06], [-0.05, 0.3, -0.18, 0.04]],
+      [[0.18, 0.6, 0.01, 0.07], [-0.07, 0.91, 0.06, 0.06], [-0.11, 0.2, -0.15, 0.06], [0.07, 0.5, 0.15, 0.07], [-0.08, 0.2, 0.17, 0.06], [0.12, 0.25, -0.15, 0.045]],
+      [[0, 0.95, 0.03, 0.1], [0.12, 0.42, -0.14, 0.07], [-0.2, 0.5, 0, 0.075], [0.2, 0.32, 0, 0.07], [0, 0.44, 0.17, 0.09], [0, 0.56, -0.12, 0.08], [0.02, 0.1, -0.17, 0.06]],
+    ].map((l, k) => { const m = bone(l.map(([x, y, z, r], i) => [lump(r, 14, 10, 0.9, 2.6, i * 5 + k), '#fbfdff', [x, y, z], [0, i, 0], [1.15, 0.72, Math.abs(z) > 0.1 ? 0.55 : 1.05], 3]), b); m.scale.setScalar(0.001); return m; });
+    const key = team + num, geo = mats.people[key] ||= skin(parts.map(q => q[1])), bones = parts.map(q => q[0]);
+    const sm = new T.SkinnedMesh(geo, mats.cloth); sm.castShadow = sm.receiveShadow = true; sm.frustumCulled = false;
+    this.root.add(sm); sm.bind(new T.Skeleton(bones, bones.map(() => new T.Matrix4())), new T.Matrix4());
+    this.halo = new T.Sprite(mats.halo); this.ball = new T.Group();
+    const bm = new T.Mesh(mats.ballGeo, mats.ball); bm.castShadow = true; this.ball.add(bm, this.halo); this.halo.scale.setScalar(3); this.root.add(this.ball);
+    this.bp = V(0.3, 0.7, -0.3); this.hand = [V(), V()]; this.from = V(); this.to = V(); this.pole = V();
+    this.swing = 0; this.hitT = 9; this.cheer = 0; this.yaw = null; this.stride = 0; this.dive = 0; this.breath = 1 + rnd() * 2;
   }
-  setSnow(n) { this.snow.forEach((m, i) => { m.visible = i < n; }); }
-  reach(arm, sx, x, y, z) {
-    arm.position.set(sx, 1.18, 0);
-    const d = this.tmp.set(x - sx, y - 1.18, z), len = Math.max(0.2, d.length());
-    arm.scale.z = Math.min(1.05, len);
-    arm.quaternion.setFromUnitVectors(this.q, d.normalize());
-  }
-  update(a, time, dt) {
-    const s = a.stance; this.hitT += dt;
-    this.body.position.y = lerp(-0.78, 0, s); this.legs.scale.y = lerp(0.35, 1, s);
+  setSnow(n) { this.snow.forEach((m, i) => m.scale.setScalar(i < n ? 1 : 0.001)); }
+  update(a, time, dt, enlarge) {
+    const s = ease(a.stance), b = this.body, root = this.root; this.hitT += dt;
+    root.position.set(a.x, 0, a.z);
+    const want = a.face; if (this.yaw === null) this.yaw = want;
+    let dy = (want - this.yaw) % (2 * PI); if (dy > PI) dy -= 2 * PI; if (dy < -PI) dy += 2 * PI; this.yaw += dy * Math.min(1, dt * 14); root.rotation.y = this.yaw;
+    const speed = Math.hypot(a.vx, a.vz), run = a.state === 'run' || (a.state === 'out' && speed > 0.1) ? Math.min(1, speed / 3) : 0;
+    this.stride += dt * speed * 3.1; const st = this.stride, dv = this.dive = a.state === 'dive' ? Math.min(1, a.t / CFG.run.dive * 1.15) : 0;
     this.swing = a.state === 'recover' ? 1 : Math.max(0, this.swing - dt * 5);
-    let x = 0.42, y = 1.02, z = -0.32;                                   // 握る位置
-    if (a.state === 'grip') { const k = Math.sin(time * 24) * 0.025; x += k; y += Math.abs(k) + 0.1; }
-    else if (a.state === 'windup') { const k = Math.min(1, a.t / a.windupTime * 1.6); x = lerp(x, 0.46, k); y = lerp(y, 1.93, k); z = lerp(z, 0.24, k); }
-    const f = Math.min(1, dt * 22);
-    this.bp.x += (x - this.bp.x) * f; this.bp.y += (y - this.bp.y) * f; this.bp.z += (z - this.bp.z) * f;
-    const has = a.hold > 0.02;
-    this.ball.visible = has;
-    if (has) { this.ball.position.copy(this.bp); this.ball.scale.setScalar(ballRadius(a.hold)); }
-    if (this.cheer) {
-      const j = Math.abs(Math.sin(time * 7)); this.root.position.y = j * 0.2;
-      this.reach(this.arms[0], 0.27, 0.5, 2.0, 0); this.reach(this.arms[1], -0.27, -0.5, 2.0, 0);
-    } else {
-      this.root.position.y = 0;
-      if (this.swing > 0) this.reach(this.arms[0], 0.27, 0.05, 0.85 + (1 - this.swing) * 0.2, -0.6);
-      else this.reach(this.arms[0], 0.27, this.bp.x + 0.08, this.bp.y - 0.07, this.bp.z + 0.04);
-      if (a.state === 'windup' || this.swing > 0) this.reach(this.arms[1], -0.27, -0.3, 1.25, -0.6);
-      else this.reach(this.arms[1], -0.27, this.bp.x - 0.12, this.bp.y - 0.05, this.bp.z - 0.02);
+    const wind = a.state === 'windup' ? Math.min(1, a.t / a.windupTime * 1.6) : 0, h = this.hitT < 0.9 ? Math.sin(this.hitT / 0.9 * PI) : 0;
+    const jump = this.cheer && !dv ? Math.abs(Math.sin(time * 6.5 + this.cheer)) * 0.14 : 0, sway = Math.sin(time * 1.9 + a.role) * 0.006;
+    // しゃがむと腰を落として前かがみになる。走るときは雪に足を取られて上下にゆれる
+    b.position.set(0, lerp(0.29, HIP - 0.02, s) + sway + jump + run * (Math.abs(Math.sin(st)) * 0.07 - 0.07), lerp(0.24, 0, s) + wind * 0.07 - this.swing * 0.09);
+    b.rotation.set(lerp(-0.62, -0.05, s) + wind * 0.2 - this.swing * 0.34 + h * 0.3 - run * 0.27, -wind * 0.5 + this.swing * 0.42 + run * Math.sin(st) * 0.16, h * Math.sin(this.hitT * 30) * 0.06);
+    if (dv) { b.position.y = lerp(0.82, 0.24, dv ** 1.6) + Math.sin(dv * PI) * 0.22; b.position.z = dv * 0.2; b.rotation.set(lerp(-0.3, -1.12, dv), 0, 0); }
+    let x = 0.36, y = lerp(0.5, 1.2, s), z = -0.33;
+    if (a.state === 'grip') { const k = Math.sin(time * 22) * 0.016; x += k; y += Math.abs(k) * 1.5; }
+    if (wind) { x = lerp(x, 0.4, wind); y = lerp(y, 1.8, wind); z = lerp(z, 0.26, wind); }
+    const f = Math.min(1, dt * 22), p = this.bp; p.x += (x - p.x) * f; p.y += (y - p.y) * f; p.z += (z - p.z) * f;
+    const has = a.hold > 0.02 && !dv, r = ballRadius(a.hold); this.ball.visible = has;
+    if (has) { this.ball.position.copy(p); this.ball.scale.setScalar(r * enlarge); if (a.state === 'grip') this.ball.rotation.set(Math.sin(time * 5) * 1.2, time * 2.4, 0); }
+    // 手は玉を両側からはさむ
+    const [R, L] = this.hand, g = has ? r * 0.72 : 0.05, j = a.state === 'grip' ? Math.sin(time * 22) * 0.012 : 0;
+    if (dv) { R.set(0.12, 0.5 - dv * 0.25, -0.75 - dv * 0.3); L.set(-0.16, 0.55 - dv * 0.3, -0.7 - dv * 0.25); }
+    else if (this.cheer) { R.set(0.36, 1.98 + jump, -0.05); L.set(-0.36, 1.98 + jump, -0.05); }
+    else {
+      R.set(p.x + g + 0.02, p.y - g * 0.5 + j, p.z + 0.07); L.set(p.x - g - 0.03, p.y - g * 0.3 - j, p.z + 0.03);
+      if (run && !has) R.set(0.3, 1.05 - Math.sin(st) * 0.12, -0.1 - Math.sin(st) * 0.3);
+      if (run) L.set(-0.3, 1.05 + Math.sin(st) * 0.12, -0.1 + Math.sin(st) * 0.3);
+      if (a.state === 'out' && !run) { R.set(0.27, 0.82, -0.12); L.set(-0.27, 0.82, -0.12); if (this.hitT < 1.4) { R.set(0.3, 1.5, -0.3); L.set(-0.3, 1.5, -0.3); } }
+      if (wind) { R.set(p.x + 0.02, p.y - r * 0.8 - 0.02, p.z + 0.02); L.lerp(this.to.set(-0.3, 1.42, -0.5), wind); }
+      if (this.swing > 0) { R.lerp(this.to.set(-0.06, 0.92, -0.58), Math.min(1, this.swing * 1.2)); L.lerp(this.to.set(-0.34, 1.0, 0.1), this.swing); }
     }
-    const h = this.hitT < 0.9 ? Math.sin(this.hitT / 0.9 * Math.PI) : 0;
-    this.body.rotation.x = (a.state === 'windup' ? 0.14 : 0) - this.swing * 0.22 + h * 0.32;
-    this.body.rotation.z = h ? Math.sin(this.hitT * 34) * 0.07 * h : 0;
+    for (let i = 0; i < 2; i++) {
+      const m = this.arms[i];
+      this.from.set(SH.x * m.s * 0.9, SH.y, SH.z).applyQuaternion(b.quaternion).add(b.position);
+      limb(m.up, m.low, this.from, this.hand[i], ARM[0], ARM[1] + 0.06, this.pole.set(m.s * 0.75, this.cheer ? 0.1 : -0.8, 0.45));
+      const l = this.legs[i], q = st + (l.s > 0 ? 0 : PI), up = run * Math.max(0, Math.cos(q)) * 0.27, fz = l.s * 0.05 * (1 - run) - Math.sin(q) * 0.36 * run;
+      if (dv) { l.boot.position.set(l.s * 0.12, 0.25 + dv * 0.12, 0.75 + dv * 0.2); l.boot.rotation.set(-1.2, 0, 0); this.to.set(l.s * 0.12, 0.3 + dv * 0.1, 0.72 + dv * 0.2); }
+      else { l.boot.position.set(l.s * 0.14, jump + up, fz); l.boot.rotation.set(-run * Math.max(0, Math.sin(q + 2)) * 0.6, -l.s * 0.16, 0); this.to.set(l.s * 0.14, 0.12 + jump + up, fz); }
+      this.from.set(l.s * 0.105, -0.05, 0).applyQuaternion(b.quaternion).add(b.position); if (!dv) this.from.z = b.position.z;
+      limb(l.up, l.low, this.from, this.to, LEG[0], LEG[1], this.pole.set(l.s * 0.3, 0, -1));
+    }
   }
 }
+const ease = t => t * t * (3 - 2 * t);
 
 export class View {
-  constructor(canvas, light) {
-    this.light = light; this.canvas = canvas;
-    this.r = new T.WebGLRenderer({ canvas, antialias: !light, powerPreference: 'high-performance', stencil: false });
-    this.maxRatio = Math.min(window.devicePixelRatio || 1, light ? 1.5 : 2);
-    this.minRatio = Math.min(this.maxRatio, 0.8);
-    this.ratio = this.maxRatio;
-    const s = this.scene = new T.Scene();
-    s.background = new T.Color('#79bdf0'); s.fog = new T.Fog('#b9dcf7', 22, 60);
-    s.add(new T.HemisphereLight('#e8f4ff', '#bcd2ee', 2.6));
-    const sun = new T.DirectionalLight('#fff0d2', 1.9); sun.position.set(-5, 9, 6); s.add(sun);
-    this.cam = new T.PerspectiveCamera(50, 1, 0.1, 80);
+  constructor(canvasEl, light) {
+    this.light = light; this.canvas = canvasEl; setDetail(light ? 0.55 : 1);
+    const r = this.r = new T.WebGLRenderer({ canvas: canvasEl, antialias: !light, powerPreference: 'high-performance', stencil: false });
+    r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 0.98;
+    r.shadowMap.enabled = true; r.shadowMap.type = light ? T.PCFShadowMap : T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
+    this.maxRatio = Math.min(window.devicePixelRatio || 1, light ? 1.5 : 2); this.minRatio = Math.min(this.maxRatio, 0.8); this.ratio = this.maxRatio;
+    const s = this.scene = new T.Scene(), sky = skyTexture();
+    s.background = sky; s.fog = new T.Fog('#cfe0ee', 18, 95);
+    const pm = new T.PMREMGenerator(r); s.environment = pm.fromEquirectangular(sky).texture; s.environmentIntensity = 0.7; pm.dispose();
+    const sun = this.sun = new T.DirectionalLight('#ffe6bf', 3.1); sun.position.set(-8, 7.2, 4.5); sun.castShadow = true;
+    const sc = sun.shadow.camera; sc.left = -9; sc.right = 9; sc.top = 7.5; sc.bottom = -7.5; sc.near = 1; sc.far = 30;
+    sun.shadow.mapSize.set(light ? 1024 : 2048, light ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2.5; s.add(sun, sun.target);
+    this.cam = new T.PerspectiveCamera(45, 1, 0.1, 130);
+
+    const nm = snowNormal(), std = o => new T.MeshStandardMaterial(o), n2 = k => new T.Vector2(k, k);
     const mats = {
-      lambert: new T.MeshLambertMaterial({ vertexColors: true }),
-      ball: new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#5f7590' }),
-      outline: new T.MeshBasicMaterial({ color: '#173a6b', side: T.BackSide, fog: false }),
-      shadow: new T.MeshBasicMaterial({ color: '#9dbde2' }),
-      ballGeo: ball(1, 12, 9), disc: new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2),
+      snow: std({ vertexColors: true, roughness: 0.88, normalMap: nm, normalScale: n2(0.9) }),
+      cloth: std({ vertexColors: true, normalMap: nm, normalScale: n2(0.35) }), people: {}, light,
+      ball: std({ color: '#ffffff', roughness: 0.9, normalMap: nm, normalScale: n2(1.1), emissive: '#5a6f88', emissiveIntensity: 0.35 }),
+      halo: new T.SpriteMaterial({ map: softDot('22,44,74', 0.95), transparent: true, depthWrite: false, fog: false, toneMapped: false }),
+      ballGeo: lump(1, 20, 14, 0.2, 2.8),
     };
-    mats.disc.rotateX(0);
-    const ground = new T.Mesh(new T.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#e6f0fb' }));
-    s.add(ground, new T.Mesh(decals(), new T.MeshBasicMaterial({ vertexColors: true })), new T.Mesh(scenery(), mats.lambert));
-    this.me = new Fighter(s, 'blue', 1, mats); this.foe = new Fighter(s, 'red', -1, mats);
-    this.me.shadow.scale.set(0.6, 1, 0.42); this.foe.shadow.scale.set(0.6, 1, 0.42);
-    // 飛んでいる玉。同時に出るのは多くて4つ
-    this.flying = Array.from({ length: 4 }, () => {
-      const g = new T.Group(), o = new T.Mesh(mats.ballGeo, mats.outline); o.scale.setScalar(1.17);
-      const sh = new T.Mesh(mats.disc, mats.shadow); sh.position.y = 0.02; sh.visible = false;
-      g.add(new T.Mesh(mats.ballGeo, mats.ball), o); g.visible = false; s.add(g, sh); return { g, sh };
-    });
+    // 布とヘルメットで、つやを変える
+    mats.cloth.onBeforeCompile = q => {
+      q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough; varying float vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = rough;');
+      q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vR;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vR;');
+    };
+    // 地面。試合場は足あと入り、外は起伏のある雪原
+    const court = new T.PlaneGeometry(COURT.w, COURT.d).rotateX(-PI / 2);
+    const st = F.walls.map(w => [COURT.w / 2 + w.x, COURT.d / 2 + w.z + Math.sign(w.z) * F.cover, 15, 0.75]);
+    const flat = std({ color: '#f1f6fc', roughness: 0.92, normalMap: courtNormal(COURT.w, COURT.d, light ? 40 : 72, st), normalScale: n2(1) });
+    const still = m => { m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; s.add(m); return m; };
+    still(new T.Mesh(court, flat));
+    const field = new T.PlaneGeometry(100, 100, light ? 48 : 110, light ? 48 : 110).rotateX(-PI / 2), fp = field.attributes.position, fu = field.attributes.uv;
+    for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i); fp.setY(i, groundY(x, z) - (Math.abs(x) < 6.5 && Math.abs(z) < 11 ? 0.06 : 0.004)); fu.setXY(i, x / 2, z / 2); }
+    field.computeVertexNormals();
+    still(new T.Mesh(field, std({ color: '#f1f6fc', roughness: 0.92, normalMap: nm, normalScale: n2(0.75) }))).receiveShadow = false;
+    // 線は雪に色を付けたもの。かすれている
+    const line = (w, d, c) => new T.Mesh(new T.PlaneGeometry(w, d).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: canvas(512, 16, (g, a, b) => { for (let i = 0; i < 2600; i++) { const v = rnd(); g.fillStyle = `rgba(${c},${0.12 + rnd() * 0.3})`; g.fillRect(rnd() * a, b / 2 + (v - 0.5) * b * (0.6 + rnd() * 0.4), 1 + rnd() * 5, 1 + rnd() * 2); } }), transparent: true, depthWrite: false, roughness: 1 }));
+    const mid = line(8, 0.13, '205,70,40'); mid.position.y = 0.008; still(mid);
+    for (const x of [-4, 4]) { const l = line(20, 0.12, '40,95,165'); l.position.set(x, 0.008, 0); l.rotation.y = PI / 2; still(l); }
+
+    const wallsAndSnow = snowScenery(light), treeSnow = [], solid = solidScenery(); trees(treeSnow, solid, light);
+    still(new T.Mesh(merge(wallsAndSnow), mats.snow)).castShadow = true;
+    still(new T.Mesh(merge(treeSnow), std({ vertexColors: true, roughness: 0.95 }))).receiveShadow = false;
+    still(new T.Mesh(merge(solid), std({ vertexColors: true, roughness: 0.95 }))).receiveShadow = false;
+    const school = new T.Mesh(new T.PlaneGeometry(26.4, 10), std({ map: schoolTexture(), roughness: 0.9, envMapIntensity: 1.5 })); school.position.set(-1.5, 5, -33.3); still(school).receiveShadow = false;
+    const hills = new T.Mesh(new T.PlaneGeometry(230, 26), new T.MeshBasicMaterial({ map: hillsTexture(), transparent: true, fog: false, toneMapped: false })); hills.position.set(0, 9, -72); still(hills).receiveShadow = false;
+
+    // match.actors と同じ並び
+    this.men = ['blue', 'red'].flatMap(t => [1, 2, 3].map(n => new Fighter(s, t, n, mats)));
+    this.flags = [1, -1].map(side => this.makeFlag(side));
+    this.flying = Array.from({ length: 8 }, () => { const g = new T.Group(), m = new T.Mesh(mats.ballGeo, mats.ball), h = new T.Sprite(mats.halo); m.castShadow = true; h.scale.setScalar(3.3); g.add(m, h); g.visible = false; s.add(g); return { g }; });
     // 前ぶれの「！」
-    this.mark = new T.Mesh(merge([[cyl(0.13, 0.06, 0.42, 8), '#ff7a00', [0, 0.36, 0]], [ball(0.09, 8, 6), '#ff7a00', [0, 0, 0]]]), new T.MeshBasicMaterial({ vertexColors: true, fog: false }));
+    this.mark = new T.Mesh(merge([[cyl(0.085, 0.04, 0.3, 14), '#ff6a00', [0, 0.27, 0]], [new T.SphereGeometry(0.06, 14, 10), '#ff6a00', [0, 0, 0]]]), new T.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
     this.mark.visible = false; s.add(this.mark);
-    // 雪のかけら
-    this.max = light ? 60 : 140; this.bits = [];
-    this.puff = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#4c6078' }), this.max);
+    this.marks = [this.mark, this.mark.clone(), this.mark.clone()]; s.add(this.marks[1], this.marks[2]);
+    // 走っていける先を示す矢じり
+    const chev = canvas(64, 64, g => { g.lineWidth = 13; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(14, 42); g.lineTo(32, 22); g.lineTo(50, 42); g.stroke(); });
+    this.goals = Array.from({ length: 7 }, () => { const m = new T.Sprite(new T.SpriteMaterial({ map: chev, color: '#1f7bff', transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); m.visible = false; s.add(m); return m; });
+    this.you = new T.Sprite(new T.SpriteMaterial({ map: chev, color: '#ffd23e', transparent: true, depthTest: false, fog: false, toneMapped: false })); this.you.material.rotation = PI; this.you.visible = false; s.add(this.you);
+    this.camP = V(0, 0, 0); this.camX = null;
+    // 雪のかけらと、舞う粉雪
+    this.max = light ? 70 : 170; this.bits = []; this.puff = new T.InstancedMesh(lump(1, 6, 5, 0.7), std({ color: '#ffffff', roughness: 0.9 }), this.max);
     this.puff.frustumCulled = false; this.puff.count = 0; s.add(this.puff);
-    this.m4 = new T.Matrix4(); this.v = V(0, 0, 0); this.shake = 0; this.slow = 0; this.avg = 16;
+    const dust = softDot('255,255,255', 0.85);
+    this.clouds = Array.from({ length: light ? 12 : 22 }, () => { const m = new T.Sprite(new T.SpriteMaterial({ map: dust, transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; s.add(m); return { m, t: 9, life: 1, v: V(), s0: 0, s1: 0, a: 0 }; });
+    this.nextCloud = 0;
+    this.m4 = new T.Matrix4(); this.v = V(); this.shake = 0; this.slow = 0; this.avg = 16; this.half = false; this.tick = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    s.traverse(o => { if (o.isMesh && !o.parent?.isGroup && o !== this.mark && o !== this.puff && !this.flying.some(f => f.sh === o)) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
     this.resize();
   }
   resize() {
-    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
-    this.w = w; this.h = h;
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; this.w = w; this.h = h;
     this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false);
-    this.cam.aspect = w / h; this.cam.fov = w / h < 0.62 ? 45 : 44;
-    this.cam.updateProjectionMatrix();
+    this.cam.aspect = w / h; this.cam.fov = 44; this.cam.updateProjectionMatrix();
   }
-  /** 遅い端末では、画面の細かさを段階的に下げて動きを優先する */
+  /** 遅い端末では、まず影の更新を半分にし、次に画面の細かさを下げて動きを優先する */
   adapt(ms) {
     if (ms > 120) return;
-    this.avg += (ms - this.avg) * 0.05;
-    this.slow = this.avg > 21 ? this.slow + 1 : 0;
-    if (this.slow > 45 && this.ratio > this.minRatio) { this.ratio = Math.max(this.minRatio, this.ratio - 0.25); this.slow = 0; this.avg = 16; this.resize(); }
+    this.avg += (ms - this.avg) * 0.05; this.slow = this.avg > 20 ? this.slow + 1 : 0;
+    if (this.slow < 30) return;
+    this.slow = 0; this.avg = 16;
+    if (!this.half) this.half = true;
+    else if (this.ratio > this.minRatio) { this.ratio = Math.max(this.minRatio, this.ratio - 0.25); this.resize(); }
+  }
+  cloud(x, y, z, s0, s1, a, life, vx = 0, vy = 0, vz = 0) {
+    const c = this.clouds[this.nextCloud = (this.nextCloud + 1) % this.clouds.length];
+    c.t = 0; c.life = life; c.s0 = s0; c.s1 = s1; c.a = a; c.v.set(vx, vy, vz); c.m.position.set(x, y, z);
   }
   burst(x, y, z, n, power, dirZ = 0) {
+    if (n > 5) for (let i = 0, k = Math.min(9, 2 + n / 9); i < k; i++) { const q = power * 0.28; this.cloud(x + (Math.random() - 0.5) * 0.2, y + (Math.random() - 0.4) * 0.3, z, 0.12, 0.35 + power * 0.22, 0.75, 0.7 + Math.random() * 0.5, (Math.random() - 0.5) * q * 2, Math.random() * q * 0.8, (Math.random() - 0.5) * q + dirZ * 0.5); }
     if (this.light) n = Math.ceil(n * 0.5);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.283, p = power * (0.4 + Math.random() * 0.6);
-      this.bits.push({ x, y, z, vx: Math.cos(a) * p, vy: Math.random() * p + 0.6, vz: Math.sin(a) * p + dirZ, s: 0.03 + Math.random() * 0.075, t: 0, life: 0.6 + Math.random() * 0.5 });
+      const a = Math.random() * 6.283, p = power * (0.3 + Math.random() * 0.7);
+      this.bits.push({ x, y, z, vx: Math.cos(a) * p, vy: Math.random() * p + 0.5, vz: Math.sin(a) * p + dirZ, s: 0.01 + Math.random() ** 2 * 0.045, t: 0, life: 0.7 + Math.random() * 0.6 });
     }
     if (this.bits.length > this.max) this.bits.splice(0, this.bits.length - this.max);
   }
   project(x, y, z) { this.v.set(x, y, z).project(this.cam); return [(this.v.x + 1) / 2 * this.w, (1 - this.v.y) / 2 * this.h]; }
-  draw(match, time, dt) {
-    this.me.update(match.player, time, dt); this.foe.update(match.enemy, time, dt);
-    this.flying.forEach(({ g, sh }, i) => {
-      const b = match.balls[i]; g.visible = sh.visible = !!b;
-      if (b) { g.position.set(b.x, b.y, b.z); g.scale.setScalar(b.r); sh.position.set(b.x, 0.02, b.z); sh.scale.set(b.r, 1, b.r); }
+  makeFlag(side) {
+    const g = new T.Group(), c = side > 0 ? '#1c5fc8' : '#c4231e';
+    const pole = new T.Mesh(merge([[cyl(0.028, 0.034, 2.3, 10), '#d9dde0', [0, 1.15, 0], , , 1, 0.35], [new T.SphereGeometry(0.05, 12, 9), '#e9b62c', [0, 2.32, 0], , , 1, 0.3], [lump(0.36, 16, 10, 0.5), '#f4f8fd', [0, 0, 0], , [1, 0.55, 1]]]), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+    const cloth = new T.Mesh(new T.PlaneGeometry(1.05, 0.68, 10, 3).translate(0.525, 0, 0), new T.MeshStandardMaterial({ color: c, roughness: 0.8, side: T.DoubleSide }));
+    cloth.position.y = 1.93; pole.castShadow = cloth.castShadow = true; g.add(pole, cloth); g.position.set(0, 0, -side * -F.flagZ); this.scene.add(g);
+    return { g, cloth, side };
+  }
+  reset() {
+    this.bits = []; for (const f of this.men) { f.setSnow(0); f.cheer = 0; f.hitT = 9; f.yaw = null; f.swing = 0; }
+    for (const f of this.flags) { f.g.position.set(0, 0, f.side * F.flagZ); f.g.rotation.set(0, 0, 0); }
+    this.camX = null;
+  }
+  man(match, a) { return this.men[match.actors.indexOf(a)]; }
+  draw(match, time, dt, ui = {}) {
+    let mk = 0; const me = match.me, over = match.over;
+    match.actors.forEach((a, i) => {
+      const f = this.men[i]; f.update(a, time, dt, a.team < 0 ? 1.25 : 1);
+      if ((f.breath -= dt) < 0) { f.breath = 2.2 + Math.random(); if (a.stance > 0.8 && a.state !== 'dive') this.cloud(a.x - Math.sin(a.face) * 0.25, 1.55, a.z - Math.cos(a.face) * 0.25, 0.05, 0.42, 0.28, 1.1, 0.12, 0.12, -a.team * 0.3); }
+      if (a.state === 'windup' && a.team < 0 && mk < 3) { const m = this.marks[mk++], d = Math.max(1, (this.cam.position.z - a.z) / 11); m.visible = true; m.scale.setScalar(d); m.position.set(a.x + 0.45, 1.75 + Math.sin(time * 30) * 0.02, a.z); }
+      if (a.state === 'run' && (f.puffAt = (f.puffAt || 0) - dt) < 0) { f.puffAt = 0.13; this.burst(a.x, 0.06, a.z, 3, 0.8); }
     });
-    const e = match.enemy; this.mark.visible = e.state === 'windup';
-    if (this.mark.visible) this.mark.position.set(0.55, 1.75 + Math.sin(time * 30) * 0.03, -CFG.field.z);
-    let n = 0;
-    this.bits = this.bits.filter(b => (b.t += dt) < b.life);
+    for (; mk < 3; mk++) this.marks[mk].visible = false;
+    this.flying.forEach(({ g }, i) => { const b = match.balls[i]; g.visible = !!b; if (b) { g.position.set(b.x, b.y, b.z); g.scale.setScalar(b.r); g.rotation.x = time * 9; } });
+    // 旗。風になびき、取った人の手についていく
+    for (const f of this.flags) {
+      const p = f.cloth.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 5 - time * 6 + f.side) * 0.11 * x); } p.needsUpdate = true; f.cloth.geometry.computeVertexNormals();
+      const d = match.actors.find(a => a.state === 'dive' && a.team === -f.side);
+      if (d && d.t > CFG.run.dive * 0.7) { const q = Math.min(1, (d.t - CFG.run.dive * 0.7) * 4), y = d.face; f.g.position.set(d.x - Math.sin(y) * 0.95 + Math.cos(y) * 0.12, 0.05 * q, d.z - Math.cos(y) * 0.95); f.g.rotation.set(-0.3 * q * d.team, 0, 0.35 * q * d.team); }
+    }
+    let n = 0; this.bits = this.bits.filter(b => (b.t += dt) < b.life);
     for (const b of this.bits) {
-      b.vy -= 7 * dt; b.vx *= 0.97; b.vz *= 0.97; b.x += b.vx * dt; b.y = Math.max(0.03, b.y + b.vy * dt); b.z += b.vz * dt;
-      const s = b.s * (1 - (b.t / b.life) ** 3); this.m4.makeScale(s, s, s).setPosition(b.x, b.y, b.z); this.puff.setMatrixAt(n++, this.m4);
+      b.vy -= 7 * dt; b.vx *= 0.97; b.vz *= 0.97; b.x += b.vx * dt; b.y = Math.max(0.01, b.y + b.vy * dt); b.z += b.vz * dt;
+      const q = b.s * (1 - (b.t / b.life) ** 4); this.m4.makeScale(q, q, q).setPosition(b.x, b.y, b.z); this.puff.setMatrixAt(n++, this.m4);
     }
     this.puff.count = n; this.puff.visible = n > 0; if (n) this.puff.instanceMatrix.needsUpdate = true;
-    this.shake = this.calm ? 0 : Math.max(0, this.shake - dt * 2.5);
-    const k = this.shake * 0.12;
-    this.cam.position.set(0.55 + Math.sin(time * 60) * k, 3.15 + Math.cos(time * 47) * k, 9.9); this.cam.lookAt(0.12, 0.8, -1);
+    for (const c of this.clouds) {
+      c.t += dt; const u = c.t / c.life; c.m.visible = u < 1; if (u >= 1) continue;
+      c.m.position.addScaledVector(c.v, dt); c.v.multiplyScalar(0.965); c.m.scale.setScalar(lerp(c.s0, c.s1, Math.sqrt(u))); c.m.material.opacity = c.a * (1 - u) ** 1.4;
+    }
+    const opt = ui.goals && !over ? match.options(me).filter(o => o.to === 'flag' || o.z < me.z - 1) : [];
+    this.goals.forEach((m, i) => { const o = opt[i]; m.visible = !!o; if (o) { const fl = o.to === 'flag', d = (this.cam.position.z - o.z) / 9; m.material.color.set(fl ? '#ff5a1f' : '#1f7bff'); m.material.opacity = fl ? 1 : 0.8; m.scale.setScalar((fl ? 0.6 : 0.36) * Math.max(0.8, d)); m.position.set(o.x, (fl ? 2.75 : 1.35) + Math.abs(Math.sin(time * 4)) * 0.12, fl ? o.z : F.walls[o.to].z); } });
+    this.you.visible = !!ui.play && !over; this.you.position.set(me.x, lerp(1.35, 2.12, me.stance), me.z); this.you.scale.setScalar(0.24);
+    // 自分の後ろ上から追う
+    if (this.camX === null) { this.camX = me.x; this.camZ = me.z; }
+    const fo = 1 - Math.exp(-dt * 4.5); this.camX += (me.x - this.camX) * fo; this.camZ += (me.z - this.camZ) * fo;
+    this.shake = this.calm ? 0 : Math.max(0, this.shake - dt * 2.5); const k = this.shake * 0.12, cx = this.camX * 0.72 + 0.35;
+    this.cam.position.set(cx + Math.sin(time * 60) * k, 3.3 + Math.cos(time * 47) * k, this.camZ + 4.7); this.cam.lookAt(this.camX * 0.5, 0.55, this.camZ - 6.5);
+    // 自分の旗がカメラの前に来て視界をふさぐときは隠す
+    this.flags[0].g.visible = this.cam.position.z < F.flagZ - 0.5;
+    const tz = Math.round((this.camZ - 5) * 4) / 4; this.sun.target.position.set(0, 0, tz); this.sun.position.set(-8, 7.2, tz + 4.5);
+    if (!this.half || ++this.tick % 2) this.r.shadowMap.needsUpdate = true;
     this.r.render(this.scene, this.cam);
+  }
+  /** 決着の瞬間を、正面の低い位置から撮る。同じフレームの中で写し取る */
+  snap(who) {
+    const c = this.cam, asp = c.aspect, fov = c.fov, dive = who.state === 'dive', d = dive ? 3.5 : 2.5, f = who.face;
+    const hide = [...this.goals, ...this.marks, this.you], was = hide.map(m => m.visible); hide.forEach(m => { m.visible = false; });
+    const px = who.x - Math.sin(f) * (d + (dive ? 0.5 : 0)) - Math.cos(f) * 0.95, pz = who.z - Math.cos(f) * (d + (dive ? 0.5 : 0)) + Math.sin(f) * 0.95;
+    c.position.set(px, dive ? 0.62 : 1.45, pz); c.lookAt(who.x - Math.sin(f) * (dive ? 0.6 : 0), dive ? 0.78 : 1.3, who.z - Math.cos(f) * (dive ? 0.6 : 0));
+    c.fov = this.w < this.h ? 2 * Math.atan(Math.tan(0.36) * this.h / this.w * 0.75) * 180 / PI : 42; c.updateProjectionMatrix();
+    this.sun.target.position.z = who.z; this.sun.position.z = who.z + 4.5; this.r.shadowMap.needsUpdate = true;
+    this.flags.forEach(q => { q.g.visible = true; });
+    this.r.render(this.scene, c);
+    const W = this.canvas.width, H = this.canvas.height, sw = Math.min(W, H * 4 / 3), sh = sw * 0.75, o = document.createElement('canvas'); o.width = 640; o.height = 480;
+    o.getContext('2d').drawImage(this.canvas, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, 640, 480);
+    c.fov = fov; c.aspect = asp; c.updateProjectionMatrix(); hide.forEach((m, i) => { m.visible = was[i]; });
+    return o.toDataURL('image/jpeg', 0.86);
   }
 }

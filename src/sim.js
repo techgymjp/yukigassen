@@ -2,184 +2,212 @@
 import { CFG } from './config.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const F = CFG.field, W = F.walls;
 export const MIN_HOLD = CFG.balls[0].hold;
 export const MAX_HOLD = CFG.balls.at(-1).hold;
-
-export function ballStage(h) {
-  let s = -1;
-  CFG.balls.forEach((b, i) => { if (h >= b.hold - 1e-6) s = i; });
-  return s;
-}
+export function ballStage(h) { let s = -1; CFG.balls.forEach((b, i) => { if (h >= b.hold - 1e-6) s = i; }); return s; }
 function mix(h, get) {
   const b = CFG.balls;
   if (h <= b[0].hold) return get(b[0], 0);
-  for (let i = 1; i < b.length; i++) {
-    if (h <= b[i].hold) return lerp(get(b[i - 1], i - 1), get(b[i], i), (h - b[i - 1].hold) / (b[i].hold - b[i - 1].hold));
-  }
+  for (let i = 1; i < b.length; i++) if (h <= b[i].hold) return lerp(get(b[i - 1], i - 1), get(b[i], i), (h - b[i - 1].hold) / (b[i].hold - b[i - 1].hold));
   return get(b.at(-1), b.length - 1);
 }
 export const ballRadius = h => h < MIN_HOLD ? lerp(0.05, CFG.balls[0].radius, h / MIN_HOLD) : mix(h, b => b.radius);
 
 class Actor {
-  constructor(side, windup) {
-    this.side = side;            // +1 自分、-1 相手
-    this.windupTime = windup;
-    this.hits = 0; this.throws = 0;
-    this.reset();
+  constructor(team, role, spot) {
+    Object.assign(this, { team, role, spot, state: 'hide', hold: 0, stance: 0, t: 0, face: 0, guard: 0, vx: 0, vz: 0, human: false, throws: 0, hits: 0, target: null });
+    this.x = W[spot].x; this.z = W[spot].z + team * F.cover;
   }
-  reset() { this.state = 'hide'; this.hold = 0; this.stance = 0; this.t = 0; this.aim = 0; this.up = 0; }
-  get exposed() { return this.state !== 'hide' && this.state !== 'stun'; }
+  get alive() { return this.state !== 'out'; }
+  /** 当てられる姿勢か */
+  get exposed() { return this.alive && this.state !== 'hide'; }
+  get armed() { return this.alive && this.hold >= MIN_HOLD; }
   grip(on) {
-    if (on && this.state === 'hide') { this.state = 'grip'; this.t = 0; }
-    else if (!on && this.state === 'grip') { this.state = 'hide'; this.t = 0; }
-  }
-  /** 投げられたら true。握りが足りなければ false */
-  throwBall(aim) {
-    if (this.state !== 'hide' && this.state !== 'grip') return false;
-    if (this.hold < MIN_HOLD) return false;
-    this.state = 'windup'; this.t = 0; this.aim = aim;
-    return true;
+    if (on && this.state === 'hide') { this.state = 'grip'; this.t = 0; } else if (!on && this.state === 'grip') { this.state = 'hide'; this.t = 0; }
   }
 }
 
 export class Match {
   constructor(rand = Math.random) {
-    this.rand = rand;
-    this.player = new Actor(1, CFG.playerWindup);
-    this.enemy = new Actor(-1, CFG.enemy.windup);
-    this.balls = [];
-    this.events = [];
-    this.pause = 0;
-    this.winner = null;
-    this.time = 0;
-    this.planEnemy(0.6);
+    this.rand = rand; this.balls = []; this.events = []; this.time = 0; this.left = CFG.time; this.over = null;
+    this.actors = []; this.lastThrow = { 1: -9, [-1]: -9 };
+    this.stats = { throws: 0, hits: 0 };
+    for (const team of [1, -1]) {
+      const base = W.map((w, i) => i).filter(i => W[i].z * team > 6);
+      [0, 1, 2].forEach(role => { const a = new Actor(team, role, base[role]); this.plan(a); a.brain.wait += 0.7 + rand() * 0.6; this.actors.push(a); });
+    }
+    this.me = this.actors[1]; this.me.human = true;
   }
   emit(type, data) { this.events.push({ type, ...data }); }
   gauss() { return (this.rand() + this.rand() + this.rand() - 1.5) * 2; } // 標準偏差 1
+  u([a, b]) { return lerp(a, b, this.rand()); }
+  bot(a) { return a.team > 0 ? CFG.bots.ally : CFG.bots.foe; }
+  side(team) { return this.actors.filter(a => a.team === team && a.alive); }
+  foes(a) { return this.side(-a.team); }
 
-  planEnemy(extra = 0) {
-    const e = CFG.enemy;
-    this.ai = { wait: lerp(...e.wait, this.rand()) + extra, target: 0, duck: 0, dodgeAt: null, stock: this.rand() < e.stock, pounce: lerp(...e.pounce, this.rand()) };
-    let r = this.rand();
-    for (const [hold, p] of e.holds) { this.ai.target = hold; if ((r -= p) < 0) break; }
+  /** 走っていける先。壁の番号か 'flag' */
+  options(a) {
+    if (a.state !== 'hide' && a.state !== 'grip') return [];
+    const out = [];
+    W.forEach((w, i) => {
+      if (this.actors.some(o => o.alive && o.spot === i)) return;
+      const x = w.x, z = w.z + a.team * F.cover, d = Math.hypot(x - a.x, z - a.z);
+      if (d <= CFG.run.max) out.push({ to: i, x, z, d });
+    });
+    const z = -a.team * F.flagZ, d = Math.hypot(a.x, z - a.z);
+    if (d <= CFG.run.max) out.push({ to: 'flag', x: 0, z, d });
+    return out;
+  }
+  run(a, o) {
+    if (!o || this.over || (a.state !== 'hide' && a.state !== 'grip')) return false;
+    const sp = o.to === 'flag' ? CFG.run.flagSpeed : CFG.run.speed;
+    a.state = 'run'; a.t = 0; a.spot = o.to; a.goal = o; a.vx = (o.x - a.x) / o.d * sp; a.vz = (o.z - a.z) / o.d * sp;
+    a.face = Math.atan2(-a.vx, -a.vz);
+    this.emit('run', { who: a, flag: o.to === 'flag' });
+    return true;
+  }
+  /** 投げる。at は {x, z} か、ねらう人 */
+  throwAt(a, at) {
+    if (this.over || a.hold < MIN_HOLD || (a.state !== 'hide' && a.state !== 'grip')) return false;
+    a.state = 'windup'; a.t = 0; a.target = at; a.windupTime = a.human ? CFG.playerWindup : this.bot(a).windup;
+    a.face = Math.atan2(-(at.x - a.x), -(at.z - a.z));
+    this.lastThrow[a.team] = this.time;
+    this.emit('windup', { who: a });
+    return true;
+  }
+  /** 相手から見て壁のかげにいるか */
+  covered(t, from) { return typeof t.spot === 'number' && t.state !== 'run' && (from.z - W[t.spot].z) * (t.z - W[t.spot].z) < 0; }
+
+  plan(a) {
+    const b = this.bot(a); let r = this.rand(), target = CFG.holds[0][0];
+    for (const [h, p] of CFG.holds) { target = h; if ((r -= p) < 0) break; }
+    a.brain = { wait: this.u(b.wait), target, duck: 0, dodgeAt: null, seen: 0, react: this.u(b.react), move: a.brain?.move ?? this.u(b.move) * (a.role === 2 ? 0.6 : 1) };
   }
 
   step(dt) {
     this.time += dt;
-    if (this.pause > 0) {
-      this.pause -= dt;
-      this.pause = Math.max(0, this.pause);
-      if (this.pause === 0 && !this.winner) {
-        this.player.reset(); this.enemy.reset(); this.planEnemy();
-        this.emit('ready');
-      }
-    } else if (!this.winner) this.think(dt);
-    this.moveActor(this.player, dt);
-    this.moveActor(this.enemy, dt);
-    for (const b of this.balls) if (b.alive) this.moveBall(b, dt);
+    if (!this.over) {
+      this.left -= dt;
+      for (const a of this.actors) if (!a.human && a.alive) this.think(a, dt);
+      if (this.left <= 0) { this.left = 0; const d = this.side(1).length - this.side(-1).length; this.end(Math.sign(d), 'time'); }
+    }
+    for (const a of this.actors) this.moveActor(a, dt);
+    for (let k = 0; k < 2; k++) for (const b of this.balls) if (b.alive) this.moveBall(b, dt / 2);
     this.balls = this.balls.filter(b => b.alive);
   }
+  end(team, kind, who) { if (!this.over) { this.over = { team, kind, who }; this.emit('end', this.over); } }
 
-  think(dt) {
-    const a = this.ai, me = this.enemy, e = CFG.enemy;
-    if (a.dodgeAt !== null && (a.dodgeAt -= dt) <= 0) {
-      a.dodgeAt = null;
-      if (me.state === 'grip') { me.grip(false); a.duck = 0.75; }
+  think(a, dt) {
+    const m = a.brain, c = this.bot(a), foes = this.foes(a);
+    if (m.dodgeAt !== null && (m.dodgeAt -= dt) <= 0) { m.dodgeAt = null; if (a.state === 'grip') { a.grip(false); m.duck = 0.7; } }
+    if (a.state !== 'hide' && a.state !== 'grip') return;
+    if (m.duck > 0) { m.duck -= dt; return; }
+    m.move -= dt;
+    const prey = foes.filter(f => f.state === 'run' || f.state === 'dive' || (f.exposed && f.stance > 0.5) || !this.covered(f, a));
+    m.seen = prey.length ? m.seen + dt : 0;
+    const gap = this.time - this.lastThrow[a.team] > CFG.throwGap;
+    if (a.state === 'grip') {
+      const aimed = foes.some(f => f.armed && f.exposed && f.state !== 'run');
+      if (aimed && a.t > 0.25 && this.rand() < c.scare * dt) { a.grip(false); m.wait = 0.3 + this.rand() * 0.5; return; }
+      if (a.hold >= m.target) { a.grip(false); m.wait = this.u(c.keep); m.react = this.u(c.react); }
+      else if (a.armed && m.seen > m.react && prey.some(f => f.state === 'run') && gap) this.fire(a, prey);
+      return;
     }
-    if (a.duck > 0) { a.duck -= dt; return; }
-    const you = this.player;
-    const loaded = you.exposed && you.hold >= MIN_HOLD;
-    if (me.state === 'hide') {
-      // 自分へ飛んでくる玉があるうちは出ない
-      if (this.balls.some(b => b.from === you)) return;
-      const ready = me.hold >= Math.max(MIN_HOLD, a.target * 0.6);
-      if (ready && you.up > a.pounce) a.wait = 0;
-      else if (you.up > e.punishAfter) { a.wait = Math.min(a.wait, e.punishWait); a.target = Math.min(a.target, 0.9); }
-      if ((a.wait -= dt) > 0) return;
-      if (ready) this.enemyThrow(); else me.grip(true);
-    } else if (me.state === 'grip') {
-      const scared = loaded && me.t > 0.25 && this.rand() < e.scare * dt;
-      if (me.hold < a.target && !scared) return;
-      if (scared || loaded || a.stock) {
-        me.grip(false); a.stock = false; a.wait = lerp(...(scared ? e.scaredWait : e.stockWait), this.rand());
-      } else this.enemyThrow();
-    }
-  }
-  enemyThrow() {
-    this.enemy.throwBall(0);
-    this.emit('windup', { who: this.enemy });
-  }
-
-  moveActor(p, dt) {
-    p.t += dt;
-    p.up = p.exposed ? p.up + dt : 0;
-    const goal = p.exposed || p.state === 'stun' ? 1 : 0;
-    const d = dt / CFG.stanceTime;
-    p.stance = goal > p.stance ? Math.min(goal, p.stance + d) : Math.max(goal, p.stance - d);
-    if (p.state === 'grip') {
-      const before = ballStage(p.hold);
-      p.hold = Math.min(MAX_HOLD, p.hold + dt);
-      const now = ballStage(p.hold);
-      if (now > before) this.emit('stage', { who: p, stage: now });
-    } else if (p.state === 'hide') {
-      p.hold = Math.max(0, p.hold - dt * CFG.loosen);
-    } else if (p.state === 'windup') {
-      // しゃがんだ姿勢から投げるときは、立ち上がるまで待つ
-      if (p.t >= p.windupTime && p.stance >= 1) this.release(p);
-    } else if (p.state === 'recover' && p.t >= CFG.recover) {
-      p.state = 'hide'; p.t = 0;
-      if (p === this.enemy) this.planEnemy();
+    if (this.balls.some(b => b.target === a)) return;
+    m.wait -= dt;
+    if (a.hold >= Math.max(MIN_HOLD, m.target * 0.55)) {
+      if (gap && ((m.seen > m.react) || m.wait <= 0)) return this.fire(a, prey.length ? prey : foes);
+    } else if (m.wait <= 0) { a.grip(true); return; }
+    // 相手の手が空いていそうなら前へ
+    if (m.move <= 0) {
+      m.move = 0.4;
+      const armed = foes.filter(f => f.armed).length;
+      if (this.rand() < [0.8, 0.45, 0.2, 0.08][armed]) {
+        const lim = CFG.reach[a.role], opt = this.options(a).filter(o => o.to === 'flag' ? a.role === 2 && a.team < 0 && armed < 2 : (o.z - a.z) * -a.team > 0.5 && -a.team * W[o.to].z <= lim && o.d < 4.6);
+        if (opt.length) { this.run(a, opt.find(o => o.to === 'flag') || opt[Math.floor(this.rand() * opt.length)]); m.move = this.u(c.move); }
+      }
     }
   }
+  fire(a, list) {
+    const c = this.bot(a), rank = f => (f.state === 'run' || f.state === 'dive' ? 3 : 0) + (this.covered(f, a) ? 0 : 1.5) + (f.exposed ? 1 : 0) + (f.human && this.rand() < c.focus ? 1 : 0) + this.rand();
+    const best = list.map(f => [rank(f), f]).sort((p, q) => q[0] - p[0])[0];
+    if (best) this.throwAt(a, best[1]);
+  }
 
-  release(p) {
-    const f = CFG.field, h = p.hold, z0 = p.side * (f.z - 0.4), z1 = -p.side * f.z;
-    const T = Math.abs(z1 - z0) / mix(h, b => b.speed), s = mix(h, b => b.spread);
-    const x0 = 0.4 * p.side, y0 = 1.75;
-    const x1 = p.aim + this.gauss() * s, y1 = f.body.aim + this.gauss() * s * 0.6;
-    const crumbles = this.rand() < mix(h, b => b.crumble);
-    const ball = {
-      from: p, stage: ballStage(h), r: ballRadius(h), alive: true, t: 0,
-      x: x0, y: y0, z: z0, vx: (x1 - x0) / T, vy: (y1 - y0) / T + CFG.gravity * T / 2, vz: (z1 - z0) / T,
-      crumbleAt: crumbles ? T * lerp(0.5, 0.85, this.rand()) : Infinity,
-    };
-    this.balls.push(ball);
-    p.hold = 0; p.throws++; p.state = 'recover'; p.t = 0;
-    this.emit('throw', { who: p, ball });
-    if (p === this.player && this.rand() < mix(h, (_, i) => CFG.enemy.dodge[i])) this.ai.dodgeAt = CFG.enemy.react;
+  moveActor(a, dt) {
+    a.t += dt; a.guard = Math.max(0, a.guard - dt);
+    const goal = a.state === 'hide' ? 0 : 1, d = dt / CFG.stanceTime;
+    a.stance = goal > a.stance ? Math.min(goal, a.stance + d) : Math.max(goal, a.stance - d);
+    if (a.state === 'grip') {
+      const before = ballStage(a.hold); a.hold = Math.min(MAX_HOLD, a.hold + dt); const now = ballStage(a.hold);
+      if (now > before) this.emit('stage', { who: a, stage: now });
+    } else if (a.state === 'hide') { a.hold = Math.max(0, a.hold - dt * CFG.loosen); a.face = a.team > 0 ? 0 : Math.PI; }
+    else if (a.state === 'windup') { if (a.t >= a.windupTime && a.stance >= 1) this.release(a); }
+    else if (a.state === 'recover') { if (a.t >= CFG.recover) { a.state = 'hide'; a.t = 0; if (!a.human) this.plan(a); } }
+    else if (a.state === 'run') {
+      a.x += a.vx * dt; a.z += a.vz * dt;
+      const left = Math.hypot(a.goal.x - a.x, a.goal.z - a.z);
+      if (a.goal.to === 'flag') { if (left < CFG.run.diveFrom) { a.state = 'dive'; a.t = 0; this.emit('dive', { who: a }); } }
+      else if (left < 0.08) { a.x = a.goal.x; a.z = a.goal.z; a.state = 'hide'; a.t = 0; a.vx = a.vz = 0; this.emit('arrive', { who: a }); if (!a.human && !a.armed) a.brain.wait = 0.2; }
+    } else if (a.state === 'dive') {
+      const k = CFG.run.diveFrom / CFG.run.dive * 0.6;
+      if (a.t < CFG.run.dive * 1.5) { a.x += Math.sign(a.vx) * Math.min(Math.abs(a.vx), k) * 0.4 * dt; a.z += Math.sign(a.vz) * k * dt; }
+      if (a.t >= CFG.run.dive) this.end(a.team, 'flag', a);
+    } else if (a.state === 'out' && a.t > 1.5) {
+      // 雪まみれのまま、コートの横へ出る
+      const gx = Math.sign(a.x || a.role - 0.5) * F.side, gz = a.team * (3 + a.role * 1.3), dx = gx - a.x, dz = gz - a.z, l = Math.hypot(dx, dz);
+      if (l > 0.1) { a.vx = dx / l * 2; a.vz = dz / l * 2; a.x += a.vx * dt; a.z += a.vz * dt; a.face = Math.atan2(-dx, -dz); }
+      else { a.vx = a.vz = 0; a.face = Math.sign(a.x) * Math.PI / 2; }
+    }
+  }
+
+  release(a) {
+    const h = a.hold, t = a.target, sp = mix(h, b => b.speed), blur = t.state === 'run' && !a.human ? CFG.runBlur : 0, s = blur + mix(h, b => b.spread) + (a.human ? 0 : this.bot(a).miss);
+    const x0 = a.x + 0.34 * Math.cos(a.face), z0 = a.z - 0.34 * Math.sin(a.face), y0 = 1.8;
+    let tx = t.x, tz = t.z, ty = F.body.aim;
+    if (t instanceof Actor) {
+      if (t.state === 'run') {                 // 走る先を読む
+        const T = Math.hypot(tx - x0, tz - z0) / sp, k = a.human ? 1 : 0.75 + this.rand() * 0.45, go = Math.min(1, Math.hypot(t.vx, t.vz) * T * k / Math.max(0.01, Math.hypot(t.goal.x - t.x, t.goal.z - t.z)));
+        tx = lerp(t.x, t.goal.x, go); tz = lerp(t.z, t.goal.z, go);
+      } else if (!this.covered(t, a) && t.stance < 0.6) ty = F.body.low;
+      if (t.state === 'dive') ty = 0.4;
+    }
+    const dist = Math.hypot(tx - x0, tz - z0), T = dist / sp, k = Math.max(0.55, Math.min(1.2, dist / 10)), px = -(tz - z0) / dist, pz = (tx - x0) / dist, e = this.gauss() * s * k;
+    tx += px * e; tz += pz * e; ty += this.gauss() * s * k * 0.55;
+    const p = Math.max(0, Math.min(0.9, (dist / mix(h, b => b.range) - 1) * 1.1 + 0.05));
+    const ball = { from: a, target: t instanceof Actor ? t : null, stage: ballStage(h), r: ballRadius(h), alive: true, t: 0, x: x0, y: y0, z: z0, vx: (tx - x0) / T, vy: (ty - y0) / T + CFG.gravity * T / 2, vz: (tz - z0) / T, crumbleAt: this.rand() < p ? T * lerp(0.5, 0.9, this.rand()) : Infinity };
+    this.balls.push(ball); a.hold = 0; a.throws++; a.state = 'recover'; a.t = 0; if (a.human) this.stats.throws++;
+    this.emit('throw', { who: a, ball });
+    if (ball.target && !ball.target.human && ball.target.brain && this.rand() < mix(h, (_, i) => this.bot(ball.target).dodge[i])) ball.target.brain.dodgeAt = 0.27;
   }
 
   moveBall(b, dt) {
-    const pz = b.z, f = CFG.field;
-    b.t += dt;
-    b.x += b.vx * dt; b.z += b.vz * dt;
-    b.y += b.vy * dt - CFG.gravity * dt * dt / 2; b.vy -= CFG.gravity * dt;
+    b.t += dt; const pz = b.z;
+    b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt - CFG.gravity * dt * dt / 2; b.vy -= CFG.gravity * dt;
     const end = type => { b.alive = false; this.emit(type, { ball: b }); };
     if (b.t >= b.crumbleAt) return end('crumble');
-    const foe = b.from === this.player ? this.enemy : this.player;
-    const crossed = z => (pz - z) * (b.z - z) <= 0;
-    // 壁は相手側のものだけを見る（自分の壁ごしに投げるため）
-    for (const w of f.walls) {
-      if (crossed(foe.side * w.z) && b.y < w.h && Math.abs(b.x - foe.side * w.x) < w.w / 2) return end('wall');
-    }
-    if (crossed(foe.side * f.z)) {
-      const top = lerp(f.body.crouch, f.body.stand, foe.stance);
-      if (!this.pause && !this.winner && b.y < top + b.r * 0.5 && Math.abs(b.x) < f.body.halfWidth + b.r) {
-        end('hit');
-        return this.hit(b, foe);
-      }
+    if (b.y < 1.1) for (const w of W) if (b.y < w.h && Math.abs(b.x - w.x) < w.w / 2 + b.r * 0.4 && (Math.abs(b.z - w.z) < w.d / 2 || (pz - w.z) * (b.z - w.z) < 0)) return end('wall');
+    if (!this.over) for (const a of this.actors) {
+      if (a.team === b.from.team || !a.alive || a.guard > 0) continue;
+      const top = a.state === 'dive' ? 0.75 : lerp(F.body.crouch, F.body.stand, a.stance);
+      if (b.y < top + b.r * 0.5 && Math.hypot(b.x - a.x, b.z - a.z) < F.body.halfWidth + b.r) { end('hit'); return this.knock(a, b); }
     }
     if (b.y < b.r) end('ground');
   }
 
-  hit(b, foe) {
-    b.from.hits++;
-    foe.state = 'stun'; foe.t = 0; foe.hold = 0;
-    this.pause = CFG.hitPause;
-    const other = b.from;
-    if (other.state !== 'hide') { other.state = 'hide'; other.t = 0; }
-    other.hold = 0;
-    this.emit('score', { who: b.from, foe });
-    if (b.from.hits >= CFG.winHits) { this.winner = b.from; this.emit('end', { won: b.from === this.player }); }
+  knock(a, b) {
+    a.state = 'out'; a.t = 0; a.hold = 0; a.spot = null; a.vx = a.vz = 0; b.from.hits++;
+    if (b.from.human) this.stats.hits++;
+    const rest = this.side(a.team);
+    this.emit('out', { who: a, by: b.from });
+    if (!rest.length) { a.human = false; return this.end(-a.team, 'out', a); }
+    if (a.human) {
+      a.human = false;
+      // いちばん前にいる仲間へ交代
+      const n = rest.sort((p, q) => p.z - q.z)[0];
+      n.human = true; n.guard = CFG.switchGuard; this.me = n; if (n.state === 'grip') n.grip(false);
+      this.emit('switch', { who: n });
+    }
   }
 }

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>雪合戦</title>
-<meta name="description" content="雪玉を握っている間が、いちばん危ない。指1本で遊べる3D雪合戦。">
+<meta name="description" content="雪玉を握っている間が、いちばん危ない。相手の旗を奪え。指1本で遊べる3対3の3D雪合戦。">
 <meta name="theme-color" content="#79bdf0">
 <meta property="og:type" content="website">
 <meta property="og:title" content="雪合戦 / Snowball Fight">
-<meta property="og:description" content="雪玉を握っている間が、いちばん危ない。指1本で遊べる3D雪合戦。">
+<meta property="og:description" content="雪玉を握っている間が、いちばん危ない。相手の旗を奪え。指1本で遊べる3対3の3D雪合戦。">
 <meta property="og:url" content="https://techgymjp.github.io/yukigassen/">
 <meta property="og:image" content="https://techgymjp.github.io/yukigassen/assets/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -17,7 +17,7 @@
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="vendor/three.slim.js">
-<link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/i18n.js">
+<link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/make.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/i18n.js">
 </head>
 <body data-screen="load">
 <div id="stage"><canvas id="c"></canvas></div>
@@ -28,6 +28,8 @@
 <div id="hud" dir="ltr" hidden>
   <div class="pips me" id="pipsMe"><i></i><i></i><i></i></div>
   <div class="pips foe" id="pipsFoe"><i></i><i></i><i></i></div>
+  <div id="time"></div>
+  <div id="danger" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M10 36V5" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M12 6h20l-6 7 6 7H12z" fill="#fff"/></svg></div>
   <div id="ring"></div>
   <div id="hint" aria-hidden="true"><svg viewBox="0 0 48 60"><path d="M18 34V10a5 5 0 0 1 10 0v17l11 3c4 1 6 4 5 8l-3 12c-1 4-3 6-7 6H23c-3 0-5-1-7-4L6 39c-3-5 3-9 7-5z" fill="#fff" stroke="#14365f" stroke-width="3" stroke-linejoin="round"/></svg></div>
 </div>
@@ -45,8 +47,8 @@
   <div class="sheet">
     <h2 data-t="how"></h2>
     <p class="goal" data-t="goal"></p>
-    <p data-t="hold"></p><p data-t="throw"></p><p data-t="hide"></p><p data-t="watch"></p>
-    <p class="pcOnly" data-t="pc"></p>
+    <p data-t="hold"></p><p data-t="throw"></p><p data-t="hide"></p><p data-t="run"></p><p data-t="watch"></p><p data-t="out"></p>
+    <p class="pcOnly"><span data-t="pc"></span> <span data-t="pcRun"></span></p>
     <p class="note" data-t="note"></p>
     <button class="main" id="howBack" data-t="back"></button>
   </div>
@@ -54,7 +56,9 @@
 
 <section id="result" hidden>
   <div class="card">
+    <img id="photo" alt="" width="640" height="480" hidden>
     <h2 id="resultHead"></h2>
+    <p id="kind"></p>
     <div id="score" dir="ltr"></div>
     <dl><div><dt data-t="thrown"></dt><dd id="nThrown"></dd></div><div><dt data-t="hit"></dt><dd id="nHit"></dd></div></dl>
     <button class="main" id="again" data-t="again"></button>
