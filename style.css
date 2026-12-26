@@ -115,3 +115,12 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 #duo::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: var(--ink); }
 .pc #duo { grid-template: 1fr / 1fr 1fr; } .pc .half.red { transform: none; } .pc .half.red .top { left: 12px; right: auto; }
 .pc #duo::after { left: 50%; right: auto; top: 0; bottom: 0; width: 4px; height: auto; margin: 0 0 0 -2px; }
+
+/* 最初の練習。得点や時間は出さず、今やることだけを見せる */
+.lesson .pips, .lesson #time { display: none; }
+#teach { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 62px); left: 16px; right: 16px; max-width: 520px; margin: auto; padding: 14px 18px; border-radius: 22px; background: var(--ink); color: #fff; text-align: center; }
+#teach p { text-wrap: balance; word-break: auto-phrase; margin: 0 0 10px; font-size: 21px; line-height: 1.4; font-weight: 800; }
+.dots { display: flex; justify-content: center; gap: 8px; } .dots i { width: 28px; height: 6px; border-radius: 3px; background: #ffffff40; } .dots .on { background: var(--sun); }
+#skip { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; min-height: 46px; padding: 8px 18px; pointer-events: auto; background: #ffffffd9; }
+#practice { width: 100%; margin-bottom: 12px; }
+#savePhoto { margin-bottom: 10px; }

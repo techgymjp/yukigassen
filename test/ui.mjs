@@ -1,12 +1,13 @@
-// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety] （先に python3 -m http.server 8123）
+// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety|lesson|lessonpc|photo] （先に python3 -m http.server 8123）
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 const [mode, out] = [process.argv[2], process.argv[3] || '/tmp'];
 const URL = 'http://localhost:8123/';
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [], ok = (c, m) => { console.log(c ? 'OK ' : 'NG ', mode, m); if (!c) process.exitCode = 1; };
-async function open(opt) {
+async function open(opt, fresh) {
   const ctx = await browser.newContext(opt), p = await ctx.newPage();
+  if (!fresh) await p.addInitScript(() => localStorage.setItem('yuki.taught', '1'));   // 練習をすませた人として始める
   p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
   await p.goto(URL + '#debug'); await p.waitForSelector('#title:not([hidden])');
   // GPUのない環境でも実時間に近い速さで動くよう、描く細かさだけを落とす
@@ -40,7 +41,7 @@ if (mode === 'touch') {
     if (Math.random() < 0.4) { await swipe(p); }
   }
   s = await st(); ok(s.throws > 0, `握ってはじくと投げる（${s.throws}球）`); ok(s.over, '決着 ' + JSON.stringify(s.over));
-  await p.waitForSelector('#result:not([hidden])', { timeout: 8000 }); ok(await p.evaluate(() => document.getElementById('photo').naturalWidth === 640), '決着の写真'); await p.waitForTimeout(150); await p.screenshot({ path: out + '/result.png' });
+  await p.waitForSelector('#result:not([hidden])', { timeout: 8000 }); ok(await p.evaluate(() => document.getElementById('photo').naturalWidth === 1080), '決着の写真'); await p.waitForTimeout(150); await p.screenshot({ path: out + '/result.png' });
   await p.tap('#share'); await p.waitForTimeout(100);
   const d = await p.evaluate(() => window.__shared); ok(d?.text.includes('#techgym') && d.url === 'https://techgymjp.github.io/yukigassen/', 'シェア ' + JSON.stringify(d));
   await p.tap('#again'); await p.waitForTimeout(200); s = await st(); ok(!s.over && s.z > 7, 'もう1回');
@@ -128,10 +129,10 @@ if (mode === 'duel') {
   await until(p, () => __game.match.me.state === 'hide' && __game.match.rival.state === 'hide');
   await p.evaluate(() => { const m = __game.match; m.rival.hold = 1; }); await p.evaluate(() => { const el = document.getElementById('stage'); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 22, clientX: 200, clientY: 100, bubbles: true })); }); await p.waitForTimeout(420);
   await p.evaluate(() => { const el = document.getElementById('stage'), ev = (n, y) => el.dispatchEvent(new PointerEvent(n, { pointerId: 22, clientX: 200, clientY: y, bubbles: true })); for (const y of [130, 180, 240]) { const t = performance.now(); while (performance.now() - t < 9); ev('pointermove', y); } ev('pointerup', 240); });
-  ok(await until(p, () => __game.match.rival.throws === 1), '上の人が握ってからはじくと投げる');
+  ok(await until(p, () => __game.match.rival.throws === 1), '上の人が握ってからはじくと投げる'); ok(await p.evaluate(() => __game.match.rival.target === __game.match.me), '前へ投げれば相手をねらう');
   const win = async team => { await until(p, () => !__game.match.over && document.body.dataset.screen === 'play'); await p.evaluate(team => { const m = __game.match, [w, l] = team > 0 ? [m.me, m.rival] : [m.rival, m.me]; m.knock(l, { from: w }); }, team); await p.waitForTimeout(250); };
   await win(1); await p.screenshot({ path: out + '/round.png' }); await until(p, () => __game.duel.round === 2); await win(-1); await until(p, () => __game.duel.round === 3); await win(-1); await until(p, () => __game.duel.round === 4); await win(-1);
-  await p.waitForSelector('#result:not([hidden])', { timeout: 9000 }); ok(await p.evaluate(() => document.getElementById('score').textContent === '1 - 3' && document.getElementById('resultHead').textContent === '赤の勝ち！' && document.getElementById('photo').naturalWidth === 640), '3本先取で赤の勝ち、写真も出る'); await p.waitForTimeout(150); await p.screenshot({ path: out + '/duelres.png' });
+  await p.waitForSelector('#result:not([hidden])', { timeout: 9000 }); ok(await p.evaluate(() => document.getElementById('score').textContent === '1 - 3' && document.getElementById('resultHead').textContent === '赤の勝ち！' && document.getElementById('photo').naturalWidth === 1080), '3本先取で赤の勝ち、写真も出る'); await p.waitForTimeout(150); await p.screenshot({ path: out + '/duelres.png' });
   await p.evaluate(() => { navigator.share = async d => { window.__shared = d; }; }); await p.tap('#share'); await p.waitForTimeout(100); const d = await p.evaluate(() => window.__shared); ok(d.text.includes('1対1') && d.text.includes('#techgym'), 'シェア ' + d.text);
   await begin(p, '#again'); ok(await p.evaluate(() => __game.duel.round === 1 && __game.duel.wins[-1] === 0), 'もう1回は1対1を最初から');
   // 時間切れは前にいるほう
@@ -141,7 +142,7 @@ if (mode === 'duel') {
 if (mode === 'duelpc') {
   const p = await open({ viewport: { width: 1200, height: 630 }, locale: 'en-US' }); await begin(p, '#duel');
   await p.keyboard.down('Space'); await p.keyboard.down('Enter'); ok(await until(p, () => __game.match.me.hold > 0.5 && __game.match.rival.hold > 0.5), 'スペースとEnterで2人が同時に握る'); ok(await p.evaluate(() => document.querySelector('.half.red').getBoundingClientRect().right <= 601), '赤の表示が左'); await p.screenshot({ path: out + '/duelpc.png' });
-  await p.keyboard.press('KeyW'); ok(await until(p, () => __game.match.rival.throws === 1), 'Wで赤が投げる'); await p.keyboard.up('Space'); await p.keyboard.up('Enter');
+  await p.keyboard.press('KeyW'); ok(await until(p, () => __game.match.rival.throws === 1), 'Wで赤が投げる'); ok(await p.evaluate(() => __game.match.rival.target === __game.match.me), '斜め前の相手をねらう'); await p.keyboard.up('Space'); await p.keyboard.up('Enter');
   await until(p, () => __game.match.me.state === 'hide' && !__game.match.over); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(60); ok(await p.evaluate(() => ['run', 'out'].includes(__game.match.me.state)), '矢印で青が走る');
 }
 if (mode === 'ninety') {
@@ -152,6 +153,36 @@ if (mode === 'ninety') {
   await p.evaluate(() => { const m = __game.match; m.stock[1] = Math.min(2, m.stock[1]); m.stock[-1] = Math.min(2, m.stock[-1]); m.points[1] += 40; }); await p.waitForSelector('#result:not([hidden])', { timeout: 60000 });
   const r = await p.evaluate(() => [__game.match.over.kind, document.getElementById('score').textContent, document.getElementById('resultHead').textContent, document.getElementById('kind').textContent]); ok(['balls', 'time'].includes(r[0]) && r[2] === '勝ち！', '投げきると、当てた数で決まる ' + r); await p.waitForTimeout(150); await p.screenshot({ path: out + '/ninetyres.png' });
   await begin(p, '#again'); ok(await p.evaluate(() => __game.mode === 'ninety' && localStorage.getItem('yuki.stage') === null), 'もう1回も90個勝負');
+}
+const say = p => p.evaluate(() => document.getElementById('teachText').textContent), at = (p, n) => until(p, n => __game.lesson?.step === n, n);
+if (mode === 'lesson') {
+  const p = await open(phone, true); await p.tap('#daily'); ok(await until(p, () => __game.mode === 'lesson' && !document.getElementById('teach').hidden), '初めてなら、先に練習が始まる'); await p.waitForTimeout(600);
+  ok(!(await say(p)).includes('スペース'), 'スマホではキーの説明を出さない');
+  await swipe(p); await p.waitForTimeout(150); ok(await p.evaluate(() => __game.match.me.state !== 'run' && __game.lesson.step === 0), '投げる練習の間は走らない'); await p.screenshot({ path: out + '/l0.png' });
+  await swipe(p, 0.85); ok(await at(p, 2), '握ってはじくと、必ず当たって次へ'); await p.waitForTimeout(700); await p.screenshot({ path: out + '/l2.png' });
+  await swipe(p); ok(await at(p, 3), 'はじいて走ると次へ');
+  const ev = n => p.evaluate(n => document.getElementById('stage').dispatchEvent(new PointerEvent(n, { pointerId: 5, clientX: 200, clientY: 640, bubbles: true })), n);
+  await ev('pointerdown'); ok(await until(p, () => document.getElementById('splat').classList.contains('on')), '握り続けると当たる'); ok(await p.evaluate(() => __game.lesson.step === 3 && !__game.match.over), '当たってもやり直せる'); await ev('pointerup');
+  await p.waitForTimeout(700); await ev('pointerdown'); ok(await until(p, () => __game.lesson.foe.state === 'windup'), 'もう一度投げてくる'); await p.screenshot({ path: out + '/l3.png' }); await ev('pointerup');
+  ok(await at(p, 4), '「！」で離すと終わり'); ok(await until(p, () => __game.mode === 'daily' && document.getElementById('teach').hidden && !__game.lesson), 'そのまま、選んだ「今日の雪」へ進む');
+  await p.reload(); await p.waitForSelector('#title:not([hidden])'); await p.tap('#start'); ok(await until(p, () => __game.mode === 'ladder' && document.body.dataset.screen === 'play'), '2回目からは練習なし');
+}
+if (mode === 'lessonpc') {
+  const p = await open({ viewport: { width: 1200, height: 630 }, locale: 'en-US' }, true); await p.click('#start'); await until(p, () => !!__game.lesson); await p.waitForTimeout(500);
+  await p.keyboard.down('Space'); await at(p, 1); await p.keyboard.press('ArrowUp'); ok(await at(p, 2), 'PCも、スペースと↑で投げて次へ'); await p.keyboard.up('Space');
+  await until(p, () => __game.match.me.state === 'hide'); await p.keyboard.press('ArrowUp'); ok(await at(p, 3), '↑で走って次へ'); await p.screenshot({ path: out + '/lpc.png' });
+  await p.click('#skip'); ok(await until(p, () => __game.mode === 'ladder' && !__game.lesson), 'とばすと本番へ');
+  await p.evaluate(() => { document.documentElement.style.setProperty('--x', 1); }); await p.setViewportSize({ width: 360, height: 640 });
+  const bad = await p.evaluate(async () => { const { LANGS, text } = await import('./src/i18n.js'), r = [], el = document.getElementById('teach'); el.hidden = false; for (const l of LANGS) for (const k of ['tHold', 'tThrow', 'tRun', 'tHide', 'pHide']) { document.getElementById('teachText').textContent = text(l)[k]; if (el.scrollWidth > el.clientWidth + 1 || el.offsetHeight > 190) r.push(l + k + el.offsetHeight); } return r; }); ok(!bad.length, '20言語とも練習の文が収まる ' + bad);
+}
+if (mode === 'photo') {
+  const p = await open(phone), finish = async sel => { await begin(p, sel); await p.evaluate(() => { const m = __game.match; m.actors.filter(a => a.team < 0 && a.alive).forEach(f => m.knock(f, { from: m.me })); }); await p.waitForSelector('#result:not([hidden])', { timeout: 15000 }); ok(await until(p, () => !!__game.card), 'シェア用の画像ができる'); };
+  const save = async name => { const b = await p.evaluate(async () => { const r = new FileReader(); r.readAsDataURL(__game.card); await new Promise(q => { r.onload = q; }); return r.result.split(',')[1]; }); (await import('node:fs')).writeFileSync(`${out}/${name}.jpg`, Buffer.from(b, 'base64')); };
+  await finish('#start'); await save('card-ja');
+  await p.evaluate(() => { navigator.canShare = d => !!d.files; navigator.share = async d => { window.__shared = { text: d.text, type: d.files[0].type, size: d.files[0].size }; }; }); await p.tap('#share'); await p.waitForTimeout(100);
+  const d = await p.evaluate(() => window.__shared); ok(d.type === 'image/jpeg' && d.size > 20000 && d.text.includes('#techgym') && d.text.includes('https://techgymjp.github.io/yukigassen/'), '写真と文を一緒に送る ' + JSON.stringify(d));
+  await p.evaluate(() => { navigator.canShare = undefined; navigator.share = undefined; }); await p.tap('#share'); ok(await p.evaluate(() => { const a = document.getElementById('savePhoto'); return !a.hidden && a.href.startsWith('blob:') && a.download === 'yukigassen.jpg'; }), '送れない端末では写真を保存できる'); await p.screenshot({ path: out + '/save.png' });
+  await p.tap('#home'); await p.selectOption('#langSel', 'ar'); await finish('#start'); await save('card-ar');
 }
 ok(!errors.length, 'エラーなし ' + errors.join(' | '));
 await browser.close();

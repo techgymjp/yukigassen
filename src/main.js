@@ -1,6 +1,8 @@
 import { CFG } from './config.js';
 import { Match, seeded, MIN_HOLD, MAX_HOLD, ballStage } from './sim.js';
 import { View } from './view.js';
+import { Lesson, DONE, RUN, THROW, HIDE } from './lesson.js';
+import { makeCard } from './card.js';
 import { loadAudio, unlock, suspend, setMuted, play, startMusic, mixMusic, blow, tempo, audioState } from './audio.js';
 import { LANGS, RTL, text, detect } from './i18n.js';
 
@@ -61,6 +63,31 @@ function banner(e, head, tip) { e.querySelector('b').textContent = head; e.query
 function round() {
   duel.round++; match = new Match(Math.random, { stage: duel.stage, mode: 'duel' }); acc = 0; endAt = 0; photoAt = 0; slow = 1; holdAt = clock + 1.1; letGo(); view.reset(); pips();
 }
+// ---- 最初の練習。1人で遊ぶ種類を初めて選んだときだけ、先にはさむ ----
+let lesson = null, lessonNext = 'ladder', readyAt = 0, taughtStep = -1;
+const knows = () => store.get('taught') || (store.get('threw') && store.get('ran'));
+async function startLesson(next) {
+  if (busy) return; busy = true;
+  touchMusic(); play('tap'); mode = 'lesson'; lessonNext = next;
+  try {
+    const m = new Match(Math.random, { stage: 'yard', mode }); await prepare('yard');
+    match = m; lesson = new Lesson(m); taughtStep = -1; readyAt = 0; acc = 0; endAt = 0; photoAt = 0; slow = 1; holdAt = clock + 0.3; letGo();
+    view.reset(); $('splat').classList.remove('on'); $('banner').classList.remove('go'); $('hud').classList.remove('danger', 'points'); $('hud').classList.add('lesson'); $('teach').hidden = $('skip').hidden = false; show('play');
+  } finally { busy = false; }
+}
+function endLesson() { lesson = null; store.set('taught', '1'); start(lessonNext); }
+function drawLesson() {
+  const n = lesson.step;
+  if (n !== taughtStep) {
+    if (n > taughtStep && taughtStep >= 0) play('start', { vol: 0.6 });
+    taughtStep = n; $('teachText').textContent = n === DONE ? t.ready : t[(isPC ? 'p' : 't') + ['Hold', 'Throw', 'Run', 'Hide'][n]];
+    document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < n));
+    if (n === DONE) readyAt = clock + CFG.lesson.ready;
+  }
+  if (readyAt && clock > readyAt) { readyAt = 0; endLesson(); }
+}
+$('skip').onclick = endLesson;
+$('practice').onclick = () => startLesson('ladder');
 let busy = false;
 /** 舞台を組み立てる間は読み込み画面を出す */
 async function prepare(stage) {
@@ -70,7 +97,8 @@ async function prepare(stage) {
   view.setStage(stage); view.draw(match, clock, 0); $('bar').style.transform = 'scaleX(1)'; $('load').hidden = true; last = 0;
 }
 async function start(m = mode) {
-  if (busy) return; busy = true;
+  if (m !== 'duel' && !knows()) return startLesson(m);
+  if (busy) return; busy = true; $('hud').classList.remove('lesson'); $('teach').hidden = $('skip').hidden = true;
   touchMusic(); play('tap'); mode = m;
   let rand = Math.random, stage = STAGES[stageNo], level = stageNo;
   if (mode === 'daily') { day = today(); let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); rand = seeded(h); for (let i = 0; i < 5; i++) rand(); stage = STAGES[Math.floor(rand() * STAGES.length)]; level = CFG.daily.level; }
@@ -104,11 +132,15 @@ const shareText = () => result.mode === 'duel' ? `${t.duel}: ${result.team ? t[r
 $('share').onclick = async () => {
   play('tap');
   const s = shareText();
+  // 写真を送れる端末では、写真も一緒に送る。url は写真と並べると捨てるアプリがあるので、文に入れる
+  if (card && navigator.canShare?.({ files: [card] })) {
+    try { await navigator.share({ files: [card], text: s + '\n' + PAGE }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
   if (navigator.share) {
     try { await navigator.share({ text: s, url: PAGE }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   $('toX').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(s) + '&url=' + encodeURIComponent(PAGE);
-  $('shareText').value = s + '\n' + PAGE; $('copy').textContent = t.copy; $('shareBox').hidden = false;
+  $('shareText').value = s + '\n' + PAGE; $('copy').textContent = t.copy; $('savePhoto').hidden = !card; if (card) $('savePhoto').href = cardUrl; $('shareBox').hidden = false; $('shareBox').scrollIntoView({ block: 'nearest' });
 };
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('shareText').value); } catch { $('shareText').select(); document.execCommand('copy'); }
@@ -133,12 +165,13 @@ function runTo(pad, dir) {
   if (best && match.run(me, best.o)) { store.set('ran', '1'); return true; }
   return false;
 }
-function throwTo(pad, dir) {
-  const me = manOf(pad);
+function throwTo(pad, dir, keys) {
+  // 相手が1人のときと、向きを細かく選べないキーボードでは、前へ投げれば必ず相手をねらう
+  const me = manOf(pad), wide = keys || match.foes(me).length === 1 ? Infinity : 0.55;
   // はじいた向きにいちばん近い相手をねらう。立っている相手を少し優先
   const foe = match.foes(me).map(f => ({ f, e: angle(dir, toward(pad, f.x, 1.2, f.z)) })).map(c => ({ ...c, cost: c.e - (c.f.exposed ? 0.22 : 0) })).sort((p, q) => p.cost - q.cost)[0];
   let at = foe?.f;
-  if (!foe || foe.e > 0.55) { const a = Math.max(-1.2, Math.min(1.2, dir)); at = { x: me.x + Math.sin(a) * 9 * me.team, z: me.z - Math.cos(a) * 9 * me.team }; }
+  if (!foe || foe.e > wide) { const a = Math.max(-1.2, Math.min(1.2, dir)); at = { x: me.x + Math.sin(a) * 9 * me.team, z: me.z - Math.cos(a) * 9 * me.team }; }
   if (match.throwAt(me, at)) { store.set('threw', '1'); return true; }
   return false;
 }
@@ -158,7 +191,8 @@ stage.addEventListener('pointermove', e => {
   f.pts.push({ x: e.clientX, y: e.clientY, t: now }); if (f.pts.length > 24) f.pts.shift();
   const dir = flick(pad, now);
   if (dir === null) return;
-  const quick = now - f.at < 240 || manOf(pad).hold < MIN_HOLD;
+  // 練習で投げ方を試している間は、走らせない
+  const quick = !(lesson && lesson.step <= THROW) && (now - f.at < 240 || manOf(pad).hold < MIN_HOLD);
   if (quick ? runTo(pad, dir) : Math.abs(dir) < 1.3 && throwTo(pad, dir)) f.done = true;
 });
 const lift = e => { const pad = padOf(e); if (pad) pad.finger = null; };
@@ -179,7 +213,7 @@ function keyOf(code) {
 addEventListener('keydown', e => {
   const k = screen === 'play' && keyOf(e.code); if (!k) return;
   e.preventDefault(); if (e.repeat) return;
-  if (k.grip) { k.pad.key = true; unlock(); } else if (!k.pad.key) runTo(k.pad, k.dir); else if (k.dir === UP && throwTo(k.pad, 0)) k.pad.key = false;
+  if (k.grip) { k.pad.key = true; unlock(); } else if (!k.pad.key) { if (!(lesson && lesson.step <= THROW)) runTo(k.pad, k.dir); } else if (k.dir === UP && throwTo(k.pad, 0, true)) k.pad.key = false;
 });
 addEventListener('keyup', e => { const k = keyOf(e.code); if (k?.grip) { if (screen === 'play') e.preventDefault(); k.pad.key = false; } });
 const letGo = () => pads.forEach(p => { p.finger = null; p.key = false; });
@@ -202,7 +236,7 @@ function handle(ev) {
   if (ev.type === 'out') { const f = view.man(match, ev.who); f.hitT = 0; f.setSnow(3); pips(); if (ev.by === match.me && !match.rival) navigator.vibrate?.(20); if (match.stock) f.setSnow(3); }
   if (ev.type === 'stage' && match.stock) pips();
   if (ev.type === 'out' && match.rival) { const h = halves.find(h => h.team === ev.who.team); h.splat.classList.add('on'); setTimeout(() => h.splat.classList.remove('on'), 500); navigator.vibrate?.(60); }
-  if (!match.rival && (ev.type === 'switch' || (ev.type === 'out' && match.stock && ev.who === match.me) || (ev.type === 'end' && ev.kind === 'out' && ev.team < 0))) { view.shake = 1; navigator.vibrate?.(60); $('splat').classList.add('on'); setTimeout(() => { $('splat').classList.remove('on'); }, 500); letGo(); }
+  if (!match.rival && (ev.type === 'switch' || (ev.type === 'out' && (match.stock || lesson) && ev.who === match.me) || (ev.type === 'end' && ev.kind === 'out' && ev.team < 0))) { view.shake = 1; navigator.vibrate?.(60); $('splat').classList.add('on'); setTimeout(() => { $('splat').classList.remove('on'); }, 500); letGo(); }
   if (ev.type === 'run' && ev.flag) { play(ev.who.team > 0 && !match.rival ? 'flag' : 'alarm'); $('hud').classList.toggle('danger', ev.who.team < 0); }
   if (ev.type === 'dive') { view.burst(ev.who.x, 0.2, ev.who.z, 30, 1.8); slow = 0.4; }
   if (ev.type === 'end') {
@@ -220,7 +254,13 @@ function handle(ev) {
   }
 }
 let subject = null;
-let result = null;
+let result = null, card = null, cardUrl = '';
+/** シェアを押したらすぐ送れるよう、結果を出したときに画像を作っておく */
+async function prepareCard() {
+  if (cardUrl) URL.revokeObjectURL(cardUrl); card = null; cardUrl = ''; if (!photo) return;
+  const mine = result;
+  try { const f = await makeCard({ photo, title: t.title, head: $('resultHead').textContent, score: mine.score, where: $('where').textContent, team: mine.team, rtl: RTL.includes(lang) }); if (result === mine) { card = f; cardUrl = URL.createObjectURL(f); } } catch (e) { console.error(e); }
+}
 function finish() {
   endAt = 0; letGo();
   if (mode === 'duel') {
@@ -243,7 +283,7 @@ function showResult(rec) {
   $('nThrown').textContent = rec.thrown; $('nHit').textContent = rec.hit;
   if (!match.over) photo = ''; $('photo').hidden = !photo; if (photo) $('photo').src = photo;
   $('again').hidden = daily; $('again').textContent = ladder && team > 0 && !cleared ? t.next : t.again; $('tomorrow').hidden = !daily;
-  $('shareBox').hidden = true; $('splat').classList.remove('on'); show('result');
+  $('shareBox').hidden = true; $('splat').classList.remove('on'); show('result'); prepareCard();
 }
 const ring = $('ring'), hint = $('hint');
 let ringKey = '', clockKey = -1;
@@ -284,6 +324,7 @@ function frame(now) {
       if (!match.over) for (const pad of pads) manOf(pad)?.grip(!!(pad.finger && !pad.finger.done) || pad.key);
       match.step(STEP);
       for (const ev of match.events) handle(ev);
+      if (lesson) { lesson.update(match.events); if (lesson.back) { lesson.back = false; view.man(match, lesson.foe).setSnow(0); } }
       match.events.length = 0;
     }
     const p = match.me;
@@ -297,16 +338,18 @@ function frame(now) {
     }
     if (!match.over && match.left < 10 && clock > tickAt) { tickAt = clock + 1; play('tick', { rate: 0.7, vol: 0.7 }); }
     if (!match.over && !match.actors.some(a => a.team < 0 && a.goal?.to === 'flag' && (a.state === 'run' || a.state === 'dive'))) $('hud').classList.remove('danger');
-    drawHud();
+    drawHud(); if (lesson) drawLesson();
     blow(match.env.wind ? 0.25 + Math.abs(match.wind) / match.env.wind * 0.75 : 0);
     // 曲は、敵陣へ入る、人数が減る、残り時間が少ない、のどれかで熱くなる
     const heat = Math.min(1, (p.z < 0 ? 0.5 : 0) + (!match.stock && match.side(1).length + match.side(-1).length < 5 ? 0.35 : 0) + (match.left < 20 ? 0.5 : 0) + (p.goal?.to === 'flag' ? 0.5 : 0));
     mixMusic(match.over ? 0.35 : 0.8, match.over ? 0 : heat);
-    hint.dataset.step = match.over || match.rival || p.state === 'run' ? '' : !store.get('threw') ? ((match.stock ? p.aim > 0.6 : p.hold >= 0.8) ? 'flick' : 'hold') : !store.get('ran') ? 'run' : '';
+    const guide = lesson && { [THROW]: 'flick', [RUN]: 'run', [HIDE]: lesson.foe.state === 'windup' || p.state === 'grip' ? '' : 'hold', [DONE]: '' }[lesson.step];
+    if (lesson) hint.dataset.step = isPC ? '' : guide ?? 'hold';
+    else hint.dataset.step = match.over || match.rival || p.state === 'run' ? '' : !store.get('threw') ? ((match.stock ? p.aim > 0.6 : p.hold >= 0.8) ? 'flick' : 'hold') : !store.get('ran') ? 'run' : '';
     if (endAt && clock > endAt) return finish();
   }
   if (photoAt && clock >= photoAt) { photoAt = 0; try { photo = view.snap(subject); } catch (e) { console.error(e); } }
-  view.draw(match, clock, dt * (screen === 'play' ? slow : 1), { play: screen === 'play', goals: screen === 'play', duel: screen === 'play' && mode === 'duel', beside: isPC });
+  view.draw(match, clock, dt * (screen === 'play' ? slow : 1), { play: screen === 'play', goals: screen === 'play' && !(lesson && lesson.step !== RUN), duel: screen === 'play' && mode === 'duel', beside: isPC });
 }
 
 (async () => {
@@ -322,5 +365,5 @@ function frame(now) {
   addEventListener('resize', () => { view.resize(); });
   $('bar').style.transform = 'scaleX(1)'; $('load').hidden = true;
   show('title'); requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.__game = { start, get duel() { return duel; }, get mode() { return mode; }, get stageNo() { return stageNo; }, set stageNo(n) { stageNo = n; }, get match() { return match; }, view, audioState, store };
+  if (location.hash === '#debug') window.__game = { start, get lesson() { return lesson; }, get card() { return card; }, get duel() { return duel; }, get mode() { return mode; }, get stageNo() { return stageNo; }, set stageNo(n) { stageNo = n; }, get match() { return match; }, view, audioState, store };
 })();

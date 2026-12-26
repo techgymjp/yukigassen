@@ -11,6 +11,8 @@
 - **90個勝負**：両チーム45個ずつ、先に作った玉だけで戦います。旗はなく、当てた数の多いほうが勝ちです
 - **1対1**：1台を2人で遊びます。スマホは上下に向かい合い、PCは左右に並びます。3本先に取れば勝ちです
 
+初めて遊ぶときは、握る、投げる、走る、隠れるを順に試す練習が先に始まります。遊び方ページからもう一度練習できます。
+
 ## 動かす
 
 ビルドは不要です。
@@ -28,10 +30,12 @@ python3 -m http.server 8123
 | `src/view.js` | 3D表示。人物、4つの舞台、カメラ、決着の写真 |
 | `src/make.js` | 形と模様（雪、校舎、空）を計算で作る道具 |
 | `src/audio.js` | 効果音とBGM。読み込み中にすべて作り終える |
+| `src/lesson.js` | 最初の練習の進み方と、相手役の動き |
+| `src/card.js` | シェア用の画像（決着の写真と結果） |
 | `src/i18n.js` | 20言語の文言 |
 | `src/main.js` | 操作、画面の切りかえ、シェア |
 | `test/balance.mjs` | 勝ち抜き、90個勝負、1対1で、遊び方ごとの勝率を比べる |
-| `test/ui.mjs` | 画面を実際に操作して確かめる（`touch`、`flag`、`langs`、`pc`、`stages`、`duel`、`duelpc`、`ninety`） |
+| `test/ui.mjs` | 画面を実際に操作して確かめる（`touch`、`flag`、`langs`、`pc`、`stages`、`duel`、`duelpc`、`ninety`、`lesson`、`lessonpc`、`photo`） |
 
 3D表示には [three.js](https://threejs.org/)（MIT）0.180.0 から必要な部分だけを取り出した `vendor/three.slim.js` を使っています。
 

@@ -34,7 +34,7 @@ export const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.
 
 export class Match {
   constructor(rand = Math.random, { stage = 'yard', level = 0, mode = '' } = {}) {
-    const duel = mode === 'duel', ninety = mode === 'ninety';
+    const duel = mode === 'duel', ninety = mode === 'ninety', lesson = this.lesson = mode === 'lesson';
     this.mode = mode; this.stock = ninety ? { 1: CFG.ninety.stock, [-1]: CFG.ninety.stock } : null; this.points = { 1: 0, [-1]: 0 };
     this.stage = stage; this.env = CFG.stages[stage]; this.level = CFG.levels[level]; this.wind = 0;
     this.walls = W.map(w => ({ ...w, full: w.h, rows: CFG.wall.rows }));
@@ -43,7 +43,7 @@ export class Match {
     this.stats = { throws: 0, hits: 0 };
     for (const team of [1, -1]) {
       const base = W.map((w, i) => i).filter(i => W[i].z * team > 6);
-      (duel ? [1] : [0, 1, 2]).forEach(role => { const a = new Actor(team, role, duel ? CFG.duel.from + (team > 0 ? 0 : W.length / 2) : base[role]); this.plan(a); a.brain.wait += 0.7 + rand() * 0.6; this.actors.push(a); });
+      (duel || lesson ? [1] : [0, 1, 2]).forEach(role => { const a = new Actor(team, role, duel || lesson ? CFG.duel.from + (team > 0 ? 0 : W.length / 2) : base[role]); this.plan(a); a.brain.wait += 0.7 + rand() * 0.6; this.actors.push(a); });
     }
     this.gusts = Array.from({ length: 14 }, () => rand() < 0.5 ? -1 : 1);
     this.me = this.actors.find(a => a.no === 1); this.me.human = true;
@@ -65,7 +65,7 @@ export class Match {
       const x = w.x, z = w.z + a.team * F.cover, d = Math.hypot(x - a.x, z - a.z);
       if (d <= CFG.run.max) out.push({ to: i, x, z, d });
     });
-    if (this.stock) return out;               // 90個勝負に旗はない
+    if (this.stock || this.lesson) return out; // 90個勝負と練習に旗はない
     const z = -a.team * F.flagZ, d = Math.hypot(a.x, z - a.z);
     if (d <= CFG.run.max) out.push({ to: 'flag', x: 0, z, d });
     return out;
@@ -82,7 +82,7 @@ export class Match {
   /** 投げる。at は {x, z} か、ねらう人 */
   throwAt(a, at) {
     if (this.over || a.hold < MIN_HOLD || (a.state !== 'hide' && a.state !== 'grip')) return false;
-    a.state = 'windup'; a.t = 0; a.target = at; a.windupTime = this.rival ? mix(a.hold, (_, i) => CFG.duel.windup[i]) : a.human ? CFG.playerWindup : this.bot(a).windup;
+    a.state = 'windup'; a.t = 0; a.target = at; a.windupTime = this.lesson && !a.human ? CFG.lesson.windup : this.rival ? mix(a.hold, (_, i) => CFG.duel.windup[i]) : a.human ? CFG.playerWindup : this.bot(a).windup;
     a.face = Math.atan2(-(at.x - a.x), -(at.z - a.z));
     this.lastThrow[a.team] = this.time;
     this.emit('windup', { who: a });
@@ -103,7 +103,7 @@ export class Match {
     this.time += dt;
     // 横風は、強まったり止んだりをくり返す
     if (this.env.wind) { const k = this.time / this.env.gust + 0.35, i = Math.floor(k); this.wind = this.gusts[i % this.gusts.length] * Math.max(0, Math.sin((k - i) * Math.PI * 1.45)) ** 0.7 * this.env.wind; }
-    if (!this.over) {
+    if (!this.over && !this.lesson) {
       this.left -= dt;
       for (const a of this.actors) if (!a.human && a.alive) this.think(a, dt);
       if (this.left <= 0) { this.left = 0; this.timeUp(); }
@@ -213,7 +213,7 @@ export class Match {
 
   release(a) {
     const N = CFG.ninety, steady = this.stock ? lerp(N.blur[0], N.blur[1], a.aim) : 1;
-    const h = a.hold, t = a.target, E = this.env, sp = mix(h, b => b.speed) * E.speed, seenThrough = t instanceof Actor && this.read(t) ? CFG.read.aim : 1, blur = t.state === 'run' && !a.human ? CFG.runBlur : 0, s = (blur + mix(h, b => b.spread) + (a.human ? 0 : (this.bot(a).miss + (a.team < 0 ? this.level.miss : 0)) * (this.stock ? N.miss : 1)) * (this.stock && a.team < 0 ? N.foe : 1)) * steady * E.spread * seenThrough;
+    const h = a.hold, t = a.target, E = this.env, sp = mix(h, b => b.speed) * E.speed, seenThrough = t instanceof Actor && this.read(t) ? CFG.read.aim : 1, blur = t.state === 'run' && !a.human ? CFG.runBlur : 0, s = (blur + mix(h, b => b.spread) + (a.human ? 0 : (this.bot(a).miss + (a.team < 0 ? this.level.miss : 0)) * (this.stock ? N.miss : 1)) * (this.stock && a.team < 0 ? N.foe : 1)) * steady * (this.lesson ? CFG.lesson.blur : 1) * E.spread * seenThrough;
     const x0 = a.x + 0.34 * Math.cos(a.face), z0 = a.z - 0.34 * Math.sin(a.face), y0 = 1.8;
     let tx = t.x, tz = t.z, ty = F.body.aim;
     if (t instanceof Actor) {
@@ -231,7 +231,7 @@ export class Match {
     if (E.wind) { const d = this.wind * 0.18 / ballRadius(h) * T * T / 2; tx -= d * (a.human ? 0.35 : this.rand() * 0.9); }
     tx += px * e; tz += pz * e; ty += this.gauss() * s * k * 0.55;
     const p = Math.max(0, Math.min(0.9, (dist / (mix(h, b => b.range) * E.range) - 1) * 1.1 + 0.05));
-    const ball = { from: a, target: t instanceof Actor ? t : null, stage: ballStage(h), r: ballRadius(h), alive: true, t: 0, x: x0, y: y0, z: z0, vx: (tx - x0) / T, vy: (ty - y0) / T + CFG.gravity * T / 2, vz: (tz - z0) / T, crumbleAt: this.rand() < p ? T * lerp(0.5, 0.9, this.rand()) : Infinity };
+    const ball = { from: a, target: t instanceof Actor ? t : null, stage: ballStage(h), r: ballRadius(h), alive: true, t: 0, x: x0, y: y0, z: z0, vx: (tx - x0) / T, vy: (ty - y0) / T + CFG.gravity * T / 2, vz: (tz - z0) / T, crumbleAt: this.rand() < p && !this.lesson ? T * lerp(0.5, 0.9, this.rand()) : Infinity };
     this.balls.push(ball); a.hold = 0; a.aim = 0; a.throws++; a.state = 'recover'; a.t = 0; if (a.human) this.stats.throws++;
     this.emit('throw', { who: a, ball });
     if (ball.target && !ball.target.human && ball.target.brain && this.rand() < mix(h, (_, i) => this.bot(ball.target).dodge[i]) * (this.stock ? N.dodge : 1) + (this.read(a) ? CFG.read.dodge : 0)) ball.target.brain.dodgeAt = 0.27;
@@ -255,11 +255,12 @@ export class Match {
   }
 
   knock(a, b) {
+    if (this.lesson && a.human) { a.state = 'hide'; a.t = 0; a.hold = 0; return this.emit('out', { who: a, by: b.from }); }   // 練習では、当たってもやり直せる
     a.state = 'out'; a.t = 0; a.hold = 0; a.spot = null; a.vx = a.vz = 0; b.from.hits++;
     if (b.from.human) this.stats.hits++;
     if (this.stock) { this.points[b.from.team]++; this.emit('out', { who: a, by: b.from }); return; }
     const rest = this.side(a.team);
-    this.emit('out', { who: a, by: b.from });
+    this.emit('out', { who: a, by: b.from }); if (this.lesson) return;
     if (!rest.length) { a.human = false; return this.end(-a.team, 'out', a); }
     if (a.human) {
       a.human = false;

@@ -49,6 +49,8 @@ export const CFG = {
   // 90個勝負。玉が重くて届かない空き地は使わない。先に作った玉だけを使い、当てた数を競う。last 両方の山が空になったあとの残り時間、hold 玉の固さ（握り時間に換算）、steady 構えてねらいが定まるまでの時間、
   // blur [構えてすぐ, 定まったあと] のずれの倍率、need 自動の人が投げるときの定まりぐあい、scare 自動の人が相手を見て隠れる割合の倍率、dodge 自動の人がよける割合の倍率、miss 自動の人のねらいのずれの倍率、foe 相手の組のずれの倍率、hurry 自動の人の待ち時間の倍率、back 当たってから戻り始めるまで、guard 戻る間の当たらない時間
   ninety: { stages: ['yard', 'park', 'night'], stock: 45, time: 90, last: 10, level: 0, hold: 1.25, steady: 1.2, blur: [2.6, 0.3], need: [0.6, 1], scare: 0.15, dodge: 0.2, miss: 0.8, foe: 2.4, hurry: 0.35, back: 1.2, guard: 2.2 },
+  // 最初の練習。enough 握れたと数える長さ、windup 相手役の前ぶれ、blur ずれの倍率、back 当たった相手役が戻るまで、ready 終わりの言葉を見せる時間
+  lesson: { enough: 0.8, windup: 1.1, blur: 0.15, back: 1.4, ready: 1.5 },
   field: {
     flagZ: 9.2, cover: 0.75, side: 4.7,
     body: { halfWidth: 0.4, stand: 1.72, crouch: 0.95, aim: 1.32, low: 0.6 },

@@ -506,21 +506,20 @@ export class View {
     this.r.setViewport(x, y, w, h); if (this.r.getScissorTest()) this.r.setScissor(x, y, w, h);
     this.r.render(this.scene, c);
   }
-  /** 決着の瞬間を、正面の低い位置から撮る。同じフレームの中で写し取る */
+  /** 決着の瞬間を、画面の大きさによらず同じ細かさで、正面の低い位置から撮る。同じフレームの中で写し取る */
   snap(who) {
     const night = this.stage === 'night', glow = this.sun.intensity;
-    const c = this.cam, fov = c.fov, dive = who.state === 'dive', cheer = !dive && !!this.men[who.no].cheer, d = dive ? 3.5 : cheer ? 3.3 : 2.5, f = who.face;
+    const c = this.cam, dive = who.state === 'dive', cheer = !dive && !!this.men[who.no].cheer, d = dive ? 3.5 : cheer ? 3.3 : 2.5, f = who.face;
     const hide = [...this.goals, ...this.marks, this.you], was = hide.map(m => m.visible); hide.forEach(m => { m.visible = false; });
     const px = who.x - Math.sin(f) * (d + (dive ? 0.5 : 0)) - Math.cos(f) * 0.95, pz = who.z - Math.cos(f) * (d + (dive ? 0.5 : 0)) + Math.sin(f) * 0.95;
     c.position.set(px, dive ? 0.62 : 1.45, pz); c.lookAt(who.x - Math.sin(f) * (dive ? 0.6 : 0), dive ? 0.78 : cheer ? 1.5 : 1.3, who.z - Math.cos(f) * (dive ? 0.6 : 0));
-    c.aspect = this.w / this.h; this.r.setScissorTest(false); this.r.setViewport(0, 0, this.w, this.h); this.set.rotation.y = 0; c.fov = this.w < this.h ? 2 * Math.atan(Math.tan(0.36) * this.h / this.w * 0.75) * 180 / PI : 42; c.updateProjectionMatrix();
+    this.r.setScissorTest(false); this.r.setPixelRatio(1); this.r.setSize(1080, 810, false); this.set.rotation.y = 0; c.aspect = 4 / 3; c.fov = 26; c.updateProjectionMatrix();
     this.sun.target.position.z = who.z; this.sun.position.z = who.z + 4.5; if (night) { this.sun.position.set(c.position.x - Math.cos(f) * 2.5, 4.2, c.position.z + Math.sin(f) * 2.5); this.sun.intensity = 2.6; }   // 夜の写真はフラッシュをたく
     this.r.shadowMap.needsUpdate = true;
     this.flags.forEach(q => { q.g.visible = !this.noFlag; });
     this.r.render(this.scene, c);
-    const W = this.canvas.width, H = this.canvas.height, sw = Math.min(W, H * 4 / 3), sh = sw * 0.75, o = document.createElement('canvas'); o.width = 640; o.height = 480;
-    o.getContext('2d').drawImage(this.canvas, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, 640, 480);
-    this.sun.intensity = glow; c.fov = fov; c.updateProjectionMatrix(); hide.forEach((m, i) => { m.visible = was[i]; });
+    const o = document.createElement('canvas'); o.width = 1080; o.height = 810; o.getContext('2d').drawImage(this.canvas, 0, 0);
+    this.sun.intensity = glow; this.resize(); hide.forEach((m, i) => { m.visible = was[i]; });
     return o.toDataURL('image/jpeg', 0.86);
   }
 }
