@@ -21,25 +21,29 @@
 </head>
 <body data-screen="load">
 <div id="stage"><canvas id="c"></canvas></div>
-<div id="splat" aria-hidden="true"></div>
+<div id="splat" class="splat" aria-hidden="true"></div>
 
 <div id="load"><div class="track"><i id="bar"></i></div><p id="loadMsg"></p></div>
 
 <div id="hud" dir="ltr" hidden>
-  <div class="pips me" id="pipsMe"><i></i><i></i><i></i></div>
-  <div class="pips foe" id="pipsFoe"><i></i><i></i><i></i></div>
+  <div class="pips me" id="pipsMe"><i></i><i></i><i></i><b></b><span class="stock"></span></div>
+  <div class="pips foe" id="pipsFoe"><i></i><i></i><i></i><b></b><span class="stock"></span></div>
   <div id="time"></div>
   <div id="danger" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M10 36V5" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M12 6h20l-6 7 6 7H12z" fill="#fff"/></svg></div>
-  <div id="banner" dir="auto"><b id="bannerName"></b><span id="bannerTip"></span></div>
-  <div id="ring"></div>
+  <div id="banner" class="banner" dir="auto"><b id="bannerName"></b><span id="bannerTip"></span></div>
+  <div id="ring" class="ring"></div>
   <div id="hint" aria-hidden="true"><svg viewBox="0 0 48 60"><path d="M18 34V10a5 5 0 0 1 10 0v17l11 3c4 1 6 4 5 8l-3 12c-1 4-3 6-7 6H23c-3 0-5-1-7-4L6 39c-3-5 3-9 7-5z" fill="#fff" stroke="#14365f" stroke-width="3" stroke-linejoin="round"/></svg></div>
 </div>
+
+<div id="duo" dir="ltr" hidden></div>
 
 <main id="title" hidden>
   <h1 data-t="title"></h1>
   <div class="menu">
     <button class="main" id="start" data-t="start"></button>
     <button id="daily" data-t="daily"></button>
+    <button id="ninety" data-t="ninety"></button>
+    <button id="duel" data-t="duel"></button>
     <button id="howBtn" data-t="how"></button>
     <label class="lang"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g></svg><select id="langSel" data-label="lang"></select></label>
   </div>
@@ -50,7 +54,8 @@
     <h2 data-t="how"></h2>
     <p class="goal" data-t="goal"></p>
     <p data-t="hold"></p><p data-t="throw"></p><p data-t="hide"></p><p data-t="run"></p><p data-t="watch"></p><p data-t="rule"></p><p data-t="out"></p>
-    <p class="pcOnly"><span data-t="pc"></span> <span data-t="pcRun"></span></p>
+    <p data-t="ninetyHow"></p><p><span data-t="duelHow"></span> <span class="phoneOnly" data-t="faceHow"></span></p>
+    <p class="pcOnly"><span data-t="pc"></span> <span data-t="pcRun"></span> <span data-t="pcDuel"></span></p>
     <p class="note" data-t="note"></p>
     <button class="main" id="howBack" data-t="back"></button>
   </div>
@@ -63,7 +68,7 @@
     <p id="kind"></p>
     <p id="where"></p>
     <div id="score" dir="ltr"></div>
-    <dl><div><dt data-t="thrown"></dt><dd id="nThrown"></dd></div><div><dt data-t="hit"></dt><dd id="nHit"></dd></div></dl>
+    <dl id="counts"><div><dt data-t="thrown"></dt><dd id="nThrown"></dd></div><div><dt data-t="hit"></dt><dd id="nHit"></dd></div></dl>
     <button class="main" id="again"></button>
     <p id="tomorrow" data-t="tomorrow" hidden></p>
     <div class="two"><button id="share" data-t="share"></button><button id="home" data-t="back"></button></div>

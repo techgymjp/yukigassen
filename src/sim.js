@@ -16,7 +16,8 @@ export const ballRadius = h => h < MIN_HOLD ? lerp(0.05, CFG.balls[0].radius, h 
 
 class Actor {
   constructor(team, role, spot) {
-    Object.assign(this, { team, role, spot, state: 'hide', hold: 0, stance: 0, t: 0, face: 0, guard: 0, vx: 0, vz: 0, human: false, throws: 0, hits: 0, target: null, still: 0 });
+    // no は見た目の並び。自分の組 0-2、相手の組 3-5
+    Object.assign(this, { team, role, spot, no: (team > 0 ? 0 : 3) + role, aim: 0, state: 'hide', hold: 0, stance: 0, t: 0, face: 0, guard: 0, vx: 0, vz: 0, human: false, throws: 0, hits: 0, target: null, still: 0 });
     this.x = W[spot].x; this.z = W[spot].z + team * F.cover;
   }
   get alive() { return this.state !== 'out'; }
@@ -32,18 +33,21 @@ class Actor {
 export const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 export class Match {
-  constructor(rand = Math.random, { stage = 'yard', level = 0 } = {}) {
+  constructor(rand = Math.random, { stage = 'yard', level = 0, mode = '' } = {}) {
+    const duel = mode === 'duel', ninety = mode === 'ninety';
+    this.mode = mode; this.stock = ninety ? { 1: CFG.ninety.stock, [-1]: CFG.ninety.stock } : null; this.points = { 1: 0, [-1]: 0 };
     this.stage = stage; this.env = CFG.stages[stage]; this.level = CFG.levels[level]; this.wind = 0;
     this.walls = W.map(w => ({ ...w, full: w.h, rows: CFG.wall.rows }));
-    this.rand = rand; this.balls = []; this.events = []; this.time = 0; this.left = CFG.time; this.over = null;
+    this.rand = rand; this.balls = []; this.events = []; this.time = 0; this.left = duel ? CFG.duel.time : ninety ? CFG.ninety.time : CFG.time; this.over = null;
     this.actors = []; this.lastThrow = { 1: -9, [-1]: -9 };
     this.stats = { throws: 0, hits: 0 };
     for (const team of [1, -1]) {
       const base = W.map((w, i) => i).filter(i => W[i].z * team > 6);
-      [0, 1, 2].forEach(role => { const a = new Actor(team, role, base[role]); this.plan(a); a.brain.wait += 0.7 + rand() * 0.6; this.actors.push(a); });
+      (duel ? [1] : [0, 1, 2]).forEach(role => { const a = new Actor(team, role, duel ? CFG.duel.from + (team > 0 ? 0 : W.length / 2) : base[role]); this.plan(a); a.brain.wait += 0.7 + rand() * 0.6; this.actors.push(a); });
     }
     this.gusts = Array.from({ length: 14 }, () => rand() < 0.5 ? -1 : 1);
-    this.me = this.actors[1]; this.me.human = true;
+    this.me = this.actors.find(a => a.no === 1); this.me.human = true;
+    this.rival = duel ? this.actors.find(a => a.no === 4) : null; if (duel) this.rival.human = true;   // 1対1の、向かいの人
   }
   emit(type, data) { this.events.push({ type, ...data }); }
   gauss() { return (this.rand() + this.rand() + this.rand() - 1.5) * 2; } // 標準偏差 1
@@ -61,6 +65,7 @@ export class Match {
       const x = w.x, z = w.z + a.team * F.cover, d = Math.hypot(x - a.x, z - a.z);
       if (d <= CFG.run.max) out.push({ to: i, x, z, d });
     });
+    if (this.stock) return out;               // 90個勝負に旗はない
     const z = -a.team * F.flagZ, d = Math.hypot(a.x, z - a.z);
     if (d <= CFG.run.max) out.push({ to: 'flag', x: 0, z, d });
     return out;
@@ -77,7 +82,7 @@ export class Match {
   /** 投げる。at は {x, z} か、ねらう人 */
   throwAt(a, at) {
     if (this.over || a.hold < MIN_HOLD || (a.state !== 'hide' && a.state !== 'grip')) return false;
-    a.state = 'windup'; a.t = 0; a.target = at; a.windupTime = a.human ? CFG.playerWindup : this.bot(a).windup;
+    a.state = 'windup'; a.t = 0; a.target = at; a.windupTime = this.rival ? mix(a.hold, (_, i) => CFG.duel.windup[i]) : a.human ? CFG.playerWindup : this.bot(a).windup;
     a.face = Math.atan2(-(at.x - a.x), -(at.z - a.z));
     this.lastThrow[a.team] = this.time;
     this.emit('windup', { who: a });
@@ -101,11 +106,22 @@ export class Match {
     if (!this.over) {
       this.left -= dt;
       for (const a of this.actors) if (!a.human && a.alive) this.think(a, dt);
-      if (this.left <= 0) { this.left = 0; const d = this.side(1).length - this.side(-1).length; this.end(Math.sign(d), 'time'); }
+      if (this.left <= 0) { this.left = 0; this.timeUp(); }
+      const s = this.stock;
+      if (s && !s[1] && !s[-1]) this.left = Math.min(this.left, CFG.ninety.last);   // 最後の玉を持ったまま隠れ続けられないように
+      if (s && !s[1] && !s[-1] && !this.balls.length && !this.actors.some(a => a.hold > 0)) this.end(Math.sign(this.points[1] - this.points[-1]), 'balls');
     }
     for (const a of this.actors) this.moveActor(a, dt);
     for (let k = 0; k < 2; k++) for (const b of this.balls) if (b.alive) this.moveBall(b, dt / 2);
     this.balls = this.balls.filter(b => b.alive);
+  }
+  timeUp() {
+    if (this.stock) return this.end(Math.sign(this.points[1] - this.points[-1]), 'time');
+    if (this.rival) {                         // 1対1は、より前へ出ているほうの勝ち
+      const d = -this.me.z - this.rival.z, team = Math.abs(d) < CFG.duel.ahead ? 0 : Math.sign(d);
+      return this.end(team, 'ahead', team < 0 ? this.rival : this.me);
+    }
+    this.end(Math.sign(this.side(1).length - this.side(-1).length), 'time');
   }
   end(team, kind, who) { if (!this.over) { this.over = { team, kind, who }; this.emit('end', this.over); } }
 
@@ -122,14 +138,20 @@ export class Match {
     const gap = this.time - this.lastThrow[a.team] > CFG.throwGap;
     if (a.state === 'grip') {
       const aimed = foes.some(f => f.armed && f.exposed && f.state !== 'run');
-      if (aimed && a.t > 0.25 && this.rand() < c.scare * dt) { a.grip(false); m.wait = 0.3 + this.rand() * 0.5; return; }
-      if (a.hold >= m.target) { a.grip(false); m.wait = this.u(c.keep); m.react = this.u(c.react); }
+      if (aimed && a.t > 0.25 && this.rand() < c.scare * (this.stock ? CFG.ninety.scare : 1) * dt) { a.grip(false); m.wait = 0.3 + this.rand() * 0.5; return; }
+      if (this.stock) {
+        m.need ??= this.u(CFG.ninety.need);
+        if (a.aim >= m.need && m.seen > m.react && prey.length && gap) this.fire(a, prey);
+        else if (a.t > 2.6 + m.need) { a.grip(false); m.wait = this.u(c.keep); }
+      } else if (a.hold >= m.target) { a.grip(false); m.wait = this.u(c.keep); m.react = this.u(c.react); }
       else if (a.armed && m.seen > m.react && prey.some(f => f.state === 'run') && gap) this.fire(a, prey);
       return;
     }
     if (this.balls.some(b => b.target === a)) return;
+    if (this.stock) { m.wait -= dt * (1 / CFG.ninety.hurry - 1); if (!a.hold && !this.stock[a.team]) m.wait = 1; }
     m.wait -= dt;
-    if (a.hold >= Math.max(MIN_HOLD, m.target * 0.55)) {
+    if (a.hold >= (this.stock ? MIN_HOLD : Math.max(MIN_HOLD, m.target * 0.55))) {
+      if (this.stock) { if (m.wait <= 0) a.grip(true); return; }
       if (gap && ((m.seen > m.react) || m.wait <= 0)) return this.fire(a, prey.length ? prey : foes);
     } else if (m.wait <= 0) { a.grip(true); return; }
     // 相手の手が空いていそうなら前へ
@@ -152,7 +174,12 @@ export class Match {
     a.t += dt; a.still += dt; a.guard = Math.max(0, a.guard - dt);
     const goal = a.state === 'hide' ? 0 : 1, d = dt / CFG.stanceTime;
     a.stance = goal > a.stance ? Math.min(goal, a.stance + d) : Math.max(goal, a.stance - d);
-    if (a.state === 'grip') {
+    if (this.stock && (a.state === 'grip' || a.state === 'hide')) {
+      // 90個勝負。山から1個取り、構えているほどねらいが定まる
+      if (a.state === 'hide') { a.aim = 0; a.face = a.team > 0 ? 0 : Math.PI; }
+      else if (!a.hold) { if (this.stock[a.team] > 0) { this.stock[a.team]--; a.hold = CFG.ninety.hold; a.aim = 0; this.emit('stage', { who: a, stage: 1 }); } else a.grip(false); }
+      else { const was = a.aim; a.aim = Math.min(1, was + dt / CFG.ninety.steady); if (was < 1 && a.aim === 1) this.emit('stage', { who: a, stage: 2 }); }
+    } else if (a.state === 'grip') {
       const before = ballStage(a.hold); a.hold = Math.min(MAX_HOLD, a.hold + dt * this.env.pack); const now = ballStage(a.hold);
       if (now > before) this.emit('stage', { who: a, stage: now });
     } else if (a.state === 'hide') { a.hold = Math.max(0, a.hold - dt * CFG.loosen); a.face = a.team > 0 ? 0 : Math.PI; }
@@ -167,7 +194,8 @@ export class Match {
       const k = CFG.run.diveFrom / CFG.run.dive * 0.6;
       if (a.t < CFG.run.dive * 1.5) { a.x += Math.sign(a.vx) * Math.min(Math.abs(a.vx), k) * 0.4 * dt; a.z += Math.sign(a.vz) * k * dt; }
       if (a.t >= CFG.run.dive) this.end(a.team, 'flag', a);
-    } else if (a.state === 'out' && a.t > 1.5) {
+    } else if (a.state === 'out' && this.stock) { if (a.t > CFG.ninety.back && !this.over) this.comeBack(a); }
+    else if (a.state === 'out' && a.t > 1.5) {
       // 雪まみれのまま、コートの横へ出る
       const gx = Math.sign(a.x || a.role - 0.5) * F.side, gz = a.team * (3 + a.role * 1.3), dx = gx - a.x, dz = gz - a.z, l = Math.hypot(dx, dz);
       if (l > 0.1) { a.vx = dx / l * 2; a.vz = dz / l * 2; a.x += a.vx * dt; a.z += a.vz * dt; a.face = Math.atan2(-dx, -dz); }
@@ -175,8 +203,17 @@ export class Match {
     }
   }
 
+  /** 90個勝負では、当たっても自分の陣の空いた壁へ戻る */
+  comeBack(a) {
+    const free = W.map((w, i) => ({ to: i, x: w.x, z: w.z + a.team * F.cover })).filter(o => o.z * a.team > 0 && !this.actors.some(q => q !== a && q.alive && q.spot === o.to));
+    const o = free.sort((p, q) => q.z * a.team - p.z * a.team || Math.abs(p.x - a.x) - Math.abs(q.x - a.x))[0];
+    o.d = Math.max(0.1, Math.hypot(o.x - a.x, o.z - a.z)); a.state = 'hide'; this.run(a, o); a.guard = Math.max(CFG.ninety.guard, o.d / (CFG.run.speed * this.env.run) + 0.3);
+    if (!a.human) this.plan(a);
+  }
+
   release(a) {
-    const h = a.hold, t = a.target, E = this.env, sp = mix(h, b => b.speed) * E.speed, seenThrough = t instanceof Actor && this.read(t) ? CFG.read.aim : 1, blur = t.state === 'run' && !a.human ? CFG.runBlur : 0, s = (blur + mix(h, b => b.spread) + (a.human ? 0 : this.bot(a).miss + (a.team < 0 ? this.level.miss : 0))) * E.spread * seenThrough;
+    const N = CFG.ninety, steady = this.stock ? lerp(N.blur[0], N.blur[1], a.aim) : 1;
+    const h = a.hold, t = a.target, E = this.env, sp = mix(h, b => b.speed) * E.speed, seenThrough = t instanceof Actor && this.read(t) ? CFG.read.aim : 1, blur = t.state === 'run' && !a.human ? CFG.runBlur : 0, s = (blur + mix(h, b => b.spread) + (a.human ? 0 : (this.bot(a).miss + (a.team < 0 ? this.level.miss : 0)) * (this.stock ? N.miss : 1)) * (this.stock && a.team < 0 ? N.foe : 1)) * steady * E.spread * seenThrough;
     const x0 = a.x + 0.34 * Math.cos(a.face), z0 = a.z - 0.34 * Math.sin(a.face), y0 = 1.8;
     let tx = t.x, tz = t.z, ty = F.body.aim;
     if (t instanceof Actor) {
@@ -195,9 +232,9 @@ export class Match {
     tx += px * e; tz += pz * e; ty += this.gauss() * s * k * 0.55;
     const p = Math.max(0, Math.min(0.9, (dist / (mix(h, b => b.range) * E.range) - 1) * 1.1 + 0.05));
     const ball = { from: a, target: t instanceof Actor ? t : null, stage: ballStage(h), r: ballRadius(h), alive: true, t: 0, x: x0, y: y0, z: z0, vx: (tx - x0) / T, vy: (ty - y0) / T + CFG.gravity * T / 2, vz: (tz - z0) / T, crumbleAt: this.rand() < p ? T * lerp(0.5, 0.9, this.rand()) : Infinity };
-    this.balls.push(ball); a.hold = 0; a.throws++; a.state = 'recover'; a.t = 0; if (a.human) this.stats.throws++;
+    this.balls.push(ball); a.hold = 0; a.aim = 0; a.throws++; a.state = 'recover'; a.t = 0; if (a.human) this.stats.throws++;
     this.emit('throw', { who: a, ball });
-    if (ball.target && !ball.target.human && ball.target.brain && this.rand() < mix(h, (_, i) => this.bot(ball.target).dodge[i]) + (this.read(a) ? CFG.read.dodge : 0)) ball.target.brain.dodgeAt = 0.27;
+    if (ball.target && !ball.target.human && ball.target.brain && this.rand() < mix(h, (_, i) => this.bot(ball.target).dodge[i]) * (this.stock ? N.dodge : 1) + (this.read(a) ? CFG.read.dodge : 0)) ball.target.brain.dodgeAt = 0.27;
   }
 
   moveBall(b, dt) {
@@ -220,6 +257,7 @@ export class Match {
   knock(a, b) {
     a.state = 'out'; a.t = 0; a.hold = 0; a.spot = null; a.vx = a.vz = 0; b.from.hits++;
     if (b.from.human) this.stats.hits++;
+    if (this.stock) { this.points[b.from.team]++; this.emit('out', { who: a, by: b.from }); return; }
     const rest = this.side(a.team);
     this.emit('out', { who: a, by: b.from });
     if (!rest.length) { a.human = false; return this.end(-a.team, 'out', a); }

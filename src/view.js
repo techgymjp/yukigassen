@@ -234,7 +234,7 @@ class Fighter {
   }
   setSnow(n) { this.snow.forEach((m, i) => m.scale.setScalar(i < n ? 1 : 0.001)); }
   update(a, time, dt, enlarge) {
-    const s = ease(a.stance), b = this.body, root = this.root; this.hitT += dt;
+    const s = this.cheer ? 1 : ease(a.stance), b = this.body, root = this.root; this.hitT += dt;
     root.position.set(a.x, 0, a.z);
     const want = a.face; if (this.yaw === null) this.yaw = want;
     let dy = (want - this.yaw) % (2 * PI); if (dy > PI) dy -= 2 * PI; if (dy < -PI) dy += 2 * PI; this.yaw += dy * Math.min(1, dt * 14); root.rotation.y = this.yaw;
@@ -346,7 +346,7 @@ export class View {
     const chev = canvas(64, 64, g => { g.lineWidth = 13; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(14, 42); g.lineTo(32, 22); g.lineTo(50, 42); g.stroke(); });
     this.goals = Array.from({ length: 7 }, () => { const m = new T.Sprite(new T.SpriteMaterial({ map: chev, color: '#1f7bff', transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); m.visible = false; s.add(m); return m; });
     this.you = new T.Sprite(new T.SpriteMaterial({ map: chev, color: '#ffd23e', transparent: true, depthTest: false, fog: false, toneMapped: false })); this.you.material.rotation = PI; this.you.visible = false; s.add(this.you);
-    this.camP = V(0, 0, 0); this.camX = null;
+    this.eyes = [0, 1].map(() => ({ x: null, z: 0, m: new T.Matrix4(), w: 1, h: 1 }));   // 0 = 自分、1 = 1対1の向かいの人
     // 雪のかけらと、舞う粉雪
     this.max = light ? 70 : 170; this.bits = []; this.puff = new T.InstancedMesh(lump(1, 6, 5, 0.7), std({ color: '#ffffff', roughness: 0.9 }), this.max);
     this.puff.frustumCulled = false; this.puff.count = 0; s.add(this.puff);
@@ -421,7 +421,8 @@ export class View {
     }
     if (this.bits.length > this.max) this.bits.splice(0, this.bits.length - this.max);
   }
-  project(x, y, z) { this.v.set(x, y, z).project(this.cam); return [(this.v.x + 1) / 2 * this.w, (1 - this.v.y) / 2 * this.h]; }
+  /** その人から見た画面の中の位置。向かいの人の分も、その人にとっての上を上とする */
+  project(x, y, z, eye = 0) { const e = this.eyes[eye]; this.v.set(x, y, z).applyMatrix4(e.m); return [(this.v.x + 1) / 2 * e.w, (1 - this.v.y) / 2 * e.h]; }
   makeFlag(side) {
     const g = new T.Group(), c = side > 0 ? '#1c5fc8' : '#c4231e';
     const pole = new T.Mesh(merge([[cyl(0.028, 0.034, 2.3, 10), '#d9dde0', [0, 1.15, 0], , , 1, 0.35], [new T.SphereGeometry(0.05, 12, 9), '#e9b62c', [0, 2.32, 0], , , 1, 0.3], [lump(0.36, 16, 10, 0.5), '#f4f8fd', [0, 0, 0], , [1, 0.55, 1]]]), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
@@ -433,19 +434,18 @@ export class View {
     this.bits = []; for (const f of this.men) { f.setSnow(0); f.cheer = 0; f.hitT = 9; f.yaw = null; f.swing = 0; }
     for (const f of this.flags) { f.g.position.set(0, 0, f.side * F.flagZ); f.g.rotation.set(0, 0, 0); }
     this.prints.forEach(p => { p.m.count = 0; p.at = 0; }); F.walls.forEach((w, i) => this.setWall(i, CFG.wall.rows));
-    this.camX = null;
+    this.eyes.forEach(e => { e.x = null; });
   }
-  man(match, a) { return this.men[match.actors.indexOf(a)]; }
+  man(match, a) { return this.men[a.no]; }
   draw(match, time, dt, ui = {}) {
-    let mk = 0; const me = match.me, over = match.over;
-    match.actors.forEach((a, i) => {
-      const f = this.men[i]; f.update(a, time, dt, a.team < 0 ? 1.25 : 1);
+    this.noFlag = !!match.stock; const over = match.over, duo = !!(ui.duel && match.rival);
+    this.men.forEach((f, i) => { f.root.visible = match.actors.some(a => a.no === i); });
+    match.actors.forEach(a => {
+      const f = this.men[a.no]; f.update(a, time, dt, a.team < 0 || match.rival ? 1.25 : 1);
       if ((f.breath -= dt) < 0) { f.breath = 2.2 + Math.random(); if (a.stance > 0.8 && a.state !== 'dive') this.cloud(a.x - Math.sin(a.face) * 0.25, 1.55, a.z - Math.cos(a.face) * 0.25, 0.05, 0.42, 0.28, 1.1, 0.12, 0.12, -a.team * 0.3); }
-      if (a.state === 'windup' && a.team < 0 && mk < 3) { const m = this.marks[mk++], d = Math.max(1, (this.cam.position.z - a.z) / 11); m.visible = true; m.scale.setScalar(d); m.position.set(a.x + 0.45, 1.75 + Math.sin(time * 30) * 0.02, a.z); }
       if (a.state === 'run' && (f.puffAt = (f.puffAt || 0) - dt) < 0) { f.puffAt = 0.13; this.burst(a.x, 0.06, a.z, 3, 0.8); }
       if ((a.state === 'run' || (a.state === 'out' && Math.hypot(a.vx, a.vz) > 0.1)) && (f.stepAt = (f.stepAt || 0) - dt) < 0) { f.stepAt = a.state === 'run' ? 0.17 : 0.28; f.foot = -(f.foot || 1); this.print(0, a.x + Math.cos(a.face) * 0.13 * f.foot, a.z - Math.sin(a.face) * 0.13 * f.foot, a.face + f.foot * 0.12); }
     });
-    for (; mk < 3; mk++) this.marks[mk].visible = false;
     this.flying.forEach(({ g }, i) => { const b = match.balls[i]; g.visible = !!b; if (b) { g.position.set(b.x, b.y, b.z); g.scale.setScalar(b.r); g.rotation.x = time * 9; } });
     // 旗。風になびき、取った人の手についていく
     for (const f of this.flags) {
@@ -467,37 +467,60 @@ export class View {
     if (this.fall.visible) {
       const p = this.fall.geometry.attributes.position, q = p.array, n = this.fall.geometry.drawRange.count, wx = (match.wind || 0) * 3.4 * dt / 13, fy = (this.stage === 'park' ? 2.1 : 0.8) * dt / 8;
       for (let i = 0; i < n; i++) { const j = i * 3; q[j] = (q[j] + wx * (0.7 + (i % 7) * 0.1) + Math.sin(time * 1.3 + i) * 0.0004 + 1) % 1; q[j + 1] = (q[j + 1] - fy * (0.7 + (i % 5) * 0.15) + 1) % 1; }
-      p.needsUpdate = true; this.fall.scale.set(13, 8, 19); this.fall.position.set((this.camX || 0) - 6.5, 0, (this.camZ || 7) - 16);
+      p.needsUpdate = true; this.fall.scale.set(13, 8, 19);
     }
-    const opt = ui.goals && !over ? match.options(me).filter(o => o.to === 'flag' || o.z < me.z - 1) : [];
-    this.goals.forEach((m, i) => { const o = opt[i]; m.visible = !!o; if (o) { const fl = o.to === 'flag', d = (this.cam.position.z - o.z) / 9; m.material.color.set(fl ? '#ff5a1f' : '#1f7bff'); m.material.opacity = fl ? 1 : 0.8; m.scale.setScalar((fl ? 0.6 : 0.36) * Math.max(0.8, d)); m.position.set(o.x, (fl ? 2.75 : 1.35) + Math.abs(Math.sin(time * 4)) * 0.12, fl ? o.z : F.walls[o.to].z); } });
-    this.you.visible = !!ui.play && !over; this.you.position.set(me.x, lerp(1.35, 2.12, me.stance), me.z); this.you.scale.setScalar(0.24);
-    // 自分の後ろ上から追う
-    if (this.camX === null) { this.camX = me.x; this.camZ = me.z; }
-    const fo = 1 - Math.exp(-dt * 4.5); this.camX += (me.x - this.camX) * fo; this.camZ += (me.z - this.camZ) * fo;
-    this.shake = this.calm ? 0 : Math.max(0, this.shake - dt * 2.5); const k = this.shake * 0.12, cx = this.camX * 0.72 + 0.35;
-    this.cam.position.set(cx + Math.sin(time * 60) * k, 3.3 + Math.cos(time * 47) * k, this.camZ + 4.7); this.cam.lookAt(this.camX * 0.5, 0.55, this.camZ - 6.5);
-    // 自分の旗がカメラの前に来て視界をふさぐときは隠す
-    this.flags[0].g.visible = this.cam.position.z < F.flagZ - 0.5;
-    const tz = Math.round((this.camZ - 5) * 4) / 4; this.sun.target.position.set(0, 0, tz); this.sun.position.set(-8, this.sunY, tz + 4.5);
+    this.shake = this.calm || duo ? 0 : Math.max(0, this.shake - dt * 2.5);
+    // 影は、1対1のときは両方の陣が入る広さで1回だけ計算する
+    const sc = this.sun.shadow.camera, reach = duo ? 13 : 7.5; if (sc.top !== reach) { sc.top = reach; sc.bottom = -reach; sc.updateProjectionMatrix(); }
+    this.follow(0, match.me, dt); if (duo) this.follow(1, match.rival, dt);
+    const tz = duo ? 0 : Math.round((this.eyes[0].z - 5) * 4) / 4; this.sun.target.position.set(0, 0, tz); this.sun.position.set(-8, this.sunY, tz + 4.5);
     if (!this.half || ++this.tick % 2) this.r.shadowMap.needsUpdate = true;
-    this.r.render(this.scene, this.cam);
+    this.r.setScissorTest(duo);
+    if (!duo) return this.look(0, match, match.me, time, ui, 0, 0, this.w, this.h);
+    // 並んで遊ぶPCは左右、向かい合うスマホは上下に分け、上の人の分は逆さに描く。y は下から
+    const w = Math.floor(this.w / 2), h = Math.floor(this.h / 2);
+    if (ui.beside) { this.look(1, match, match.rival, time, ui, 0, 0, w, this.h); this.look(0, match, match.me, time, ui, w, 0, this.w - w, this.h); }
+    else { this.look(0, match, match.me, time, ui, 0, 0, this.w, h); this.look(1, match, match.rival, time, ui, 0, h, this.w, this.h - h, true); }
+  }
+  follow(i, a, dt) {
+    const e = this.eyes[i]; if (e.x === null) { e.x = a.x; e.z = a.z; }
+    const k = 1 - Math.exp(-dt * 4.5); e.x += (a.x - e.x) * k; e.z += (a.z - e.z) * k;
+  }
+  /** me の後ろ上から見た景色を、画面の決まった場所に描く */
+  look(i, match, me, time, ui, x, y, w, h, flip) {
+    const e = this.eyes[i], s = me.team, c = this.cam, over = match.over, k = this.shake * 0.12;
+    c.aspect = w / h; c.updateProjectionMatrix();
+    c.position.set(e.x * 0.72 + 0.35 * s + Math.sin(time * 60) * k, 3.3 + Math.cos(time * 47) * k, e.z + 4.7 * s); c.lookAt(e.x * 0.5, 0.55, e.z - 6.5 * s);
+    c.updateMatrixWorld(); e.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); e.w = w; e.h = h;
+    if (flip) c.rotateZ(PI);
+    this.set.rotation.y = s > 0 ? 0 : PI;      // 相手の側から見ても、舞台の景色が奥に来るようにする
+    this.fall.position.set(e.x - 6.5, 0, s > 0 ? e.z - 16 : e.z - 3);
+    // 前ぶれの「！」。構えた相手の横に出す
+    const wind = match.actors.filter(a => a.team !== s && a.state === 'windup');
+    this.marks.forEach((m, j) => { const a = wind[j]; m.visible = !!a; if (a) { m.scale.setScalar(Math.max(1, Math.abs(c.position.z - a.z) / 11)); m.position.set(a.x + 0.45 * s, 1.75 + Math.sin(time * 30) * 0.02, a.z); } });
+    const opt = ui.goals && me.state === 'hide' && !over ? match.options(me).filter(o => o.to === 'flag' || (me.z - o.z) * s > 1) : [];
+    this.goals.forEach((m, j) => { const o = opt[j]; m.visible = !!o; if (o) { const fl = o.to === 'flag', d = Math.abs(c.position.z - o.z) / 9; m.material.color.set(fl ? '#ff5a1f' : '#1f7bff'); m.material.opacity = fl ? 1 : 0.8; m.material.rotation = flip ? PI : 0; m.scale.setScalar((fl ? 0.6 : 0.36) * Math.max(0.8, d)); m.position.set(o.x, (fl ? 2.75 : 1.35) + Math.abs(Math.sin(time * 4)) * 0.12, fl ? o.z : F.walls[o.to].z); } });
+    this.you.visible = !!ui.play && !over && me.alive; this.you.material.rotation = flip ? 0 : PI; this.you.position.set(me.x, lerp(1.35, 2.12, me.stance), me.z); this.you.scale.setScalar(0.24);
+    // 旗のない勝負では出さない。自分の旗がカメラの前に来て視界をふさぐときも隠す
+    this.flags.forEach(f => { f.g.visible = !match.stock && (f.side !== s || c.position.z * s < F.flagZ - 0.5); });
+    this.r.setViewport(x, y, w, h); if (this.r.getScissorTest()) this.r.setScissor(x, y, w, h);
+    this.r.render(this.scene, c);
   }
   /** 決着の瞬間を、正面の低い位置から撮る。同じフレームの中で写し取る */
   snap(who) {
     const night = this.stage === 'night', glow = this.sun.intensity;
-    const c = this.cam, asp = c.aspect, fov = c.fov, dive = who.state === 'dive', d = dive ? 3.5 : 2.5, f = who.face;
+    const c = this.cam, fov = c.fov, dive = who.state === 'dive', cheer = !dive && !!this.men[who.no].cheer, d = dive ? 3.5 : cheer ? 3.3 : 2.5, f = who.face;
     const hide = [...this.goals, ...this.marks, this.you], was = hide.map(m => m.visible); hide.forEach(m => { m.visible = false; });
     const px = who.x - Math.sin(f) * (d + (dive ? 0.5 : 0)) - Math.cos(f) * 0.95, pz = who.z - Math.cos(f) * (d + (dive ? 0.5 : 0)) + Math.sin(f) * 0.95;
-    c.position.set(px, dive ? 0.62 : 1.45, pz); c.lookAt(who.x - Math.sin(f) * (dive ? 0.6 : 0), dive ? 0.78 : 1.3, who.z - Math.cos(f) * (dive ? 0.6 : 0));
-    c.fov = this.w < this.h ? 2 * Math.atan(Math.tan(0.36) * this.h / this.w * 0.75) * 180 / PI : 42; c.updateProjectionMatrix();
+    c.position.set(px, dive ? 0.62 : 1.45, pz); c.lookAt(who.x - Math.sin(f) * (dive ? 0.6 : 0), dive ? 0.78 : cheer ? 1.5 : 1.3, who.z - Math.cos(f) * (dive ? 0.6 : 0));
+    c.aspect = this.w / this.h; this.r.setScissorTest(false); this.r.setViewport(0, 0, this.w, this.h); this.set.rotation.y = 0; c.fov = this.w < this.h ? 2 * Math.atan(Math.tan(0.36) * this.h / this.w * 0.75) * 180 / PI : 42; c.updateProjectionMatrix();
     this.sun.target.position.z = who.z; this.sun.position.z = who.z + 4.5; if (night) { this.sun.position.set(c.position.x - Math.cos(f) * 2.5, 4.2, c.position.z + Math.sin(f) * 2.5); this.sun.intensity = 2.6; }   // 夜の写真はフラッシュをたく
     this.r.shadowMap.needsUpdate = true;
-    this.flags.forEach(q => { q.g.visible = true; });
+    this.flags.forEach(q => { q.g.visible = !this.noFlag; });
     this.r.render(this.scene, c);
     const W = this.canvas.width, H = this.canvas.height, sw = Math.min(W, H * 4 / 3), sh = sw * 0.75, o = document.createElement('canvas'); o.width = 640; o.height = 480;
     o.getContext('2d').drawImage(this.canvas, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, 640, 480);
-    this.sun.intensity = glow; c.fov = fov; c.aspect = asp; c.updateProjectionMatrix(); hide.forEach((m, i) => { m.visible = was[i]; });
+    this.sun.intensity = glow; c.fov = fov; c.updateProjectionMatrix(); hide.forEach((m, i) => { m.visible = was[i]; });
     return o.toDataURL('image/jpeg', 0.86);
   }
 }

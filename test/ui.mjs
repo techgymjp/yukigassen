@@ -1,4 +1,4 @@
-// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages] （先に python3 -m http.server 8123）
+// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety] （先に python3 -m http.server 8123）
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 const [mode, out] = [process.argv[2], process.argv[3] || '/tmp'];
@@ -16,7 +16,7 @@ const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 // 指でさっとはじく動き。描画の遅い環境でも、人の指と同じ速さになるようページの中で起こす
 const swipe = (p, holdFor = 0) => p.evaluate(async holdFor => {
   const el = document.getElementById('stage'), ev = (n, y) => el.dispatchEvent(new PointerEvent(n, { pointerId: 77, pointerType: 'touch', clientX: 200, clientY: y, bubbles: true, cancelable: true })), wait = ms => new Promise(r => setTimeout(r, ms));
-  ev('pointerdown', 640); if (holdFor) for (const end = performance.now() + 5000; performance.now() < end;) { const m = __game.match; if (m.over || (m.me.hold > holdFor && m.foes(m.me).some(f => f.stance > 0.5))) break; await wait(8); }
+  ev('pointerdown', 640); if (holdFor) for (const end = performance.now() + 5000; performance.now() < end;) { const m = __game.match; if (m.over || ((m.stock ? m.me.aim > 0.5 : m.me.hold > holdFor) && m.foes(m.me).some(f => f.stance > 0.5))) break; await wait(8); }
   for (const y of [610, 560, 500, 440]) { const t = performance.now(); while (performance.now() - t < 9); ev('pointermove', y); } ev('pointerup', 440);
 }, holdFor);
 if (mode === 'touch') {
@@ -110,6 +110,48 @@ if (mode === 'stages') {
   for (const l of LANGS) { const bad = await p.evaluate(([l, t]) => {
     const r = [], hud = document.getElementById('hud'), b = document.getElementById('banner'); document.documentElement.lang = l; hud.hidden = false;
     for (const k of ['yard', 'park', 'lot', 'night']) { bannerName.textContent = `${t.daily}: ${t[k]}`; bannerTip.textContent = t[k + 'Tip']; if (b.scrollWidth > b.clientWidth + 1 || b.offsetHeight > 190) r.push(k + b.offsetHeight); } hud.hidden = true; return r; }, [l, text[l]]); if (bad.length) ok(false, l + ' 舞台名 ' + bad); }
+}
+const begin = async (p, sel) => { await p.click(sel); await p.waitForFunction(() => document.body.dataset.screen === 'play' && document.getElementById('load').hidden && !__game.match.over, null, { timeout: 20000 }); await p.waitForTimeout(1300); };
+const until = (p, f, a) => p.waitForFunction(f, a, { timeout: 15000, polling: 16 }).then(() => true, () => false);
+if (mode === 'duel') {
+  const p = await open(phone); await begin(p, '#duel');
+  ok(await p.evaluate(() => __game.match.actors.length === 2 && document.getElementById('hud').hidden && !document.getElementById('duo').hidden), '2人だけで、画面が上下に分かれる');
+  ok(await p.evaluate(() => document.querySelector('.half.red').getBoundingClientRect().bottom <= 423 && document.querySelector('.half.blue').getBoundingClientRect().top >= 421), '赤の表示が上、青の表示が下');
+  // 2人の指を同時に。上の人は上下左右が逆
+  const ev = (n, id, x, y) => p.evaluate(([n, id, x, y]) => document.getElementById('stage').dispatchEvent(new PointerEvent(n, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), [n, id, x, y]);
+  await ev('pointerdown', 11, 200, 700); await ev('pointerdown', 22, 200, 150);
+  ok(await until(p, () => __game.match.me.hold > 0.5 && __game.match.rival.hold > 0.5), '2人が同時に握れる'); await p.screenshot({ path: out + '/duel.png' });
+  await ev('pointerup', 11, 200, 700); await p.waitForTimeout(120); ok(await p.evaluate(() => __game.match.me.state === 'hide' && __game.match.rival.state === 'grip'), '片方が離しても、もう片方は握ったまま'); await ev('pointerup', 22, 200, 150); await p.waitForTimeout(150);
+  const flick = (id, y0, dy) => p.evaluate(([id, y0, dy]) => { const el = document.getElementById('stage'), ev = (n, y) => el.dispatchEvent(new PointerEvent(n, { pointerId: id, pointerType: 'touch', clientX: 195, clientY: y, bubbles: true, cancelable: true })); ev('pointerdown', y0); for (let i = 1; i < 5; i++) { const t = performance.now(); while (performance.now() - t < 9); ev('pointermove', y0 + dy * i); } ev('pointerup', y0 + dy * 4); }, [id, y0, dy]);
+  const z = await p.evaluate(() => [__game.match.me.z, __game.match.rival.z]); await flick(11, 700, -30); await flick(22, 150, 30); await p.waitForTimeout(150);
+  const z2 = await p.evaluate(() => [__game.match.me.z, __game.match.rival.z, __game.match.me.state, __game.match.rival.state]); ok(z2[0] < z[0] && z2[1] > z[1], 'それぞれ自分から見て前へはじくと、前へ走る ' + z2);
+  await until(p, () => __game.match.me.state === 'hide' && __game.match.rival.state === 'hide');
+  await p.evaluate(() => { const m = __game.match; m.rival.hold = 1; }); await p.evaluate(() => { const el = document.getElementById('stage'); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 22, clientX: 200, clientY: 100, bubbles: true })); }); await p.waitForTimeout(420);
+  await p.evaluate(() => { const el = document.getElementById('stage'), ev = (n, y) => el.dispatchEvent(new PointerEvent(n, { pointerId: 22, clientX: 200, clientY: y, bubbles: true })); for (const y of [130, 180, 240]) { const t = performance.now(); while (performance.now() - t < 9); ev('pointermove', y); } ev('pointerup', 240); });
+  ok(await until(p, () => __game.match.rival.throws === 1), '上の人が握ってからはじくと投げる');
+  const win = async team => { await until(p, () => !__game.match.over && document.body.dataset.screen === 'play'); await p.evaluate(team => { const m = __game.match, [w, l] = team > 0 ? [m.me, m.rival] : [m.rival, m.me]; m.knock(l, { from: w }); }, team); await p.waitForTimeout(250); };
+  await win(1); await p.screenshot({ path: out + '/round.png' }); await until(p, () => __game.duel.round === 2); await win(-1); await until(p, () => __game.duel.round === 3); await win(-1); await until(p, () => __game.duel.round === 4); await win(-1);
+  await p.waitForSelector('#result:not([hidden])', { timeout: 9000 }); ok(await p.evaluate(() => document.getElementById('score').textContent === '1 - 3' && document.getElementById('resultHead').textContent === '赤の勝ち！' && document.getElementById('photo').naturalWidth === 640), '3本先取で赤の勝ち、写真も出る'); await p.waitForTimeout(150); await p.screenshot({ path: out + '/duelres.png' });
+  await p.evaluate(() => { navigator.share = async d => { window.__shared = d; }; }); await p.tap('#share'); await p.waitForTimeout(100); const d = await p.evaluate(() => window.__shared); ok(d.text.includes('1対1') && d.text.includes('#techgym'), 'シェア ' + d.text);
+  await begin(p, '#again'); ok(await p.evaluate(() => __game.duel.round === 1 && __game.duel.wins[-1] === 0), 'もう1回は1対1を最初から');
+  // 時間切れは前にいるほう
+  await p.evaluate(() => { const m = __game.match; m.me.z = 2; m.left = 0.05; }); ok(await until(p, () => __game.duel.wins[1] === 1 && __game.match.over?.kind === 'ahead'), '時間切れは前にいる青の1本');
+  ok(await p.evaluate(() => localStorage.getItem('yuki.stage') === null), '勝ち抜きの進みは変わらない');
+}
+if (mode === 'duelpc') {
+  const p = await open({ viewport: { width: 1200, height: 630 }, locale: 'en-US' }); await begin(p, '#duel');
+  await p.keyboard.down('Space'); await p.keyboard.down('Enter'); ok(await until(p, () => __game.match.me.hold > 0.5 && __game.match.rival.hold > 0.5), 'スペースとEnterで2人が同時に握る'); ok(await p.evaluate(() => document.querySelector('.half.red').getBoundingClientRect().right <= 601), '赤の表示が左'); await p.screenshot({ path: out + '/duelpc.png' });
+  await p.keyboard.press('KeyW'); ok(await until(p, () => __game.match.rival.throws === 1), 'Wで赤が投げる'); await p.keyboard.up('Space'); await p.keyboard.up('Enter');
+  await until(p, () => __game.match.me.state === 'hide' && !__game.match.over); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(60); ok(await p.evaluate(() => ['run', 'out'].includes(__game.match.me.state)), '矢印で青が走る');
+}
+if (mode === 'ninety') {
+  const p = await open(phone); await begin(p, '#ninety');
+  ok(await p.evaluate(() => __game.match.stock[1] <= 45 && document.querySelector('#pipsMe .stock').offsetWidth > 0 && __game.view.flags.every(f => !f.g.visible)), '残りの玉を出し、旗は出さない');
+  const from = await p.evaluate(() => __game.match.me.throws); for (let i = 0; i < 6; i++) { await swipe(p, 0.8); await p.waitForTimeout(500); if (i === 1) await p.screenshot({ path: out + '/ninety.png' }); } ok(await p.evaluate(n => __game.match.me.throws >= n + 2, from), '構えてからはじくと投げる');
+  await until(p, () => __game.match.me.state !== 'out'); await p.evaluate(() => { const m = __game.match; m.me.guard = 0; m.knock(m.me, { from: m.actors[4] }); }); ok(await until(p, () => __game.match.me.state === 'hide'), '当たっても戻ってくる'); ok(await p.evaluate(() => __game.match.me.no === 1), '別の人に交代しない');
+  await p.evaluate(() => { const m = __game.match; m.stock[1] = Math.min(2, m.stock[1]); m.stock[-1] = Math.min(2, m.stock[-1]); m.points[1] += 40; }); await p.waitForSelector('#result:not([hidden])', { timeout: 60000 });
+  const r = await p.evaluate(() => [__game.match.over.kind, document.getElementById('score').textContent, document.getElementById('resultHead').textContent, document.getElementById('kind').textContent]); ok(['balls', 'time'].includes(r[0]) && r[2] === '勝ち！', '投げきると、当てた数で決まる ' + r); await p.waitForTimeout(150); await p.screenshot({ path: out + '/ninetyres.png' });
+  await begin(p, '#again'); ok(await p.evaluate(() => __game.mode === 'ninety' && localStorage.getItem('yuki.stage') === null), 'もう1回も90個勝負');
 }
 ok(!errors.length, 'エラーなし ' + errors.join(' | '));
 await browser.close();
