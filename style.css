@@ -44,6 +44,10 @@ dl div { display: flex; gap: 8px; align-items: baseline; } dt { font-size: 15px;
 textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; border-radius: 12px; padding: 10px; resize: none; margin-bottom: 10px; color: inherit; background: #fff; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
+#banner { position: absolute; top: 24%; left: 0; right: 0; padding: 16px 20px; text-align: center; color: #fff; background: var(--ink); display: grid; gap: 4px; opacity: 0; }
+#banner b { font-size: clamp(20px, 6.4vw, 28px); line-height: 1.2; font-weight: 900; }
+#banner.go { animation: banner 2.6s both; }
+@keyframes banner { 0% { opacity: 0; transform: translateX(-30%); } 10%, 78% { opacity: .94; transform: none; } 100% { opacity: 0; transform: translateX(30%); } }
 .pips { position: absolute; top: max(16px, env(safe-area-inset-top)); display: flex; gap: 6px; padding: 8px 10px; border-radius: 20px; }
 .pips i { width: 20px; height: 20px; border-radius: 50%; background: #0003; }
 .pips .on { background: #fff; }
@@ -79,3 +83,8 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
 .card h2 { font-size: 28px; } #score { font-size: 46px; }
 #result { place-items: center; }
 @media (max-height: 700px) { .card { padding: 14px 16px; gap: 8px; border-radius: 22px; } #photo { width: auto; height: 170px; margin: auto; } #score { font-size: 36px; } .card .main { min-height: 52px; } }
+#load { z-index: 5; }
+#where { margin: -8px 0 0; font-size: 15px; color: #48627f; }
+#tomorrow { margin: 0; font-weight: 700; color: var(--blue); }
+.menu { gap: 10px; }
+@media (prefers-reduced-motion: reduce) { #banner.go { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 80% { opacity: .94; } } }

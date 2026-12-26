@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.slim.js';
 import { CFG } from './config.js';
 import { ballRadius } from './sim.js';
-import { setDetail, torus, capsule, rnd, lerp, noise, merge, skin, softBox, lump, lathe, snowNormal, courtNormal, skyTexture, hillsTexture, schoolTexture, softDot, canvas } from './make.js';
+import { setDetail, torus, capsule, rnd, lerp, noise, merge, skin, softBox, lump, lathe, snowNormal, courtNormal, skyTexture, hillsTexture, schoolTexture, softDot, canvas, thaw, mudTexture, markTexture } from './make.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const cyl = (a, b, h, n = 10) => new T.CylinderGeometry(a, b, h, n);
@@ -20,18 +20,28 @@ function groundY(x, z) {
   return far * far * (noise(x * 0.35 + 40, z * 0.35 + 40) * 0.9 + noise(x * 1.1 + 9, z * 1.1 + 9) * 0.18);
 }
 
-function snowScenery(light) {
-  const p = [], W = '#f4f8fd';
+const W = '#f4f8fd';
+/** 壁。崩せるように、段ごとの頂点の範囲も返す */
+function wallParts(light) {
+  const p = [], heaps = [], ranges = []; let at = 0;
   // 壁。ブロックを積み、角はくずれて丸い
   for (const w of F.walls) {
     const rows = w.h > 0.9 ? 3 : 2, bh = w.h / rows, q = light ? 6 : 7;
+    const mine = [];
     for (let r = 0; r < rows; r++) {
+      const from = p.length;
       const n = 3 + r % 2, bw = w.w / n;
       for (let i = 0; i < n; i++) p.push([softBox(bw + 0.015, bh + 0.015, w.d + (rnd() - 0.5) * 0.05, 0.075, q, 0.055, rnd() * 50), i % 2 ? '#e9f0f8' : W, [w.x - w.w / 2 + bw * (i + 0.5), bh * (r + 0.5), w.z + (rnd() - 0.5) * 0.03], [0, (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.025], [1, 1, 1], 2.2]);
+      const n0 = at; for (const q of p.slice(from)) at += q[0].index.count; mine.push([n0, at]);
     }
-    for (let i = 0; i < 5; i++) p.push([lump(0.3, 12, 8, 0.6, 2, i * 7), W, [w.x + (i / 4 - 0.5) * w.w * 1.05, 0, w.z + (rnd() - 0.5) * 0.3], [0, i, 0], [1.2, 0.34 + rnd() * 0.25, 1.1], 1.5]);
-    for (let i = 0; i < 9; i++) { const s = 0.04 + rnd() * 0.05; p.push([lump(s, 7, 5, 0.7, 2, i), W, [w.x + (rnd() - 0.5) * w.w * 1.7, s * 0.4, w.z + (rnd() - 0.5) * 1.3]]); }
+    ranges.push(mine);
+    for (let i = 0; i < 5; i++) heaps.push([lump(0.3, 12, 8, 0.6, 2, i * 7), W, [w.x + (i / 4 - 0.5) * w.w * 1.05, 0, w.z + (rnd() - 0.5) * 0.3], [0, i, 0], [1.2, 0.34 + rnd() * 0.25, 1.1], 1.5]);
+    for (let i = 0; i < 9; i++) { const s = 0.04 + rnd() * 0.05; heaps.push([lump(s, 7, 5, 0.7, 2, i), W, [w.x + (rnd() - 0.5) * w.w * 1.7, s * 0.4, w.z + (rnd() - 0.5) * 1.3]]); }
   }
+  return { parts: [...p, ...heaps], ranges };
+}
+function yardSnow() {
+  const p = [];
   // 除雪した雪の山
   for (const [x, z, s] of [[-10, -19, 1.5], [10.5, -20.5, 1.9], [12, -11, 1.5], [-11, -7, 1.6], [-5, -29.5, 0.9], [3.2, -29.6, 0.8]]) p.push([lump(1, 26, 14, 0.75, 2.6, x), W, [x, 0, z], [0, x, 0], [2.5 * s, 0.85 * s, 1.4 * s], 0.5]);
   // 校舎の屋根と車寄せ
@@ -40,9 +50,9 @@ function snowScenery(light) {
   p.push([softBox(1.36, 0.07, 0.09, 0.03, 5, 0.03), W, [4.8, 1.92, -14.5]], [softBox(1.36, 0.07, 0.09, 0.03, 5, 0.03), W, [6.2, 1.52, -14.5]]);
   return p;
 }
-function trees(snow, solid, light) {
+function trees(list, snow, solid, light, cover = 0.86) {
   // 雪をかぶった杉。枝を1本ずつ、下へ垂らして付ける
-  for (const [x, z, h] of [[-7.6, -18.5, 7], [8, -20, 8], [10, -12, 6.6], [-9.6, -10, 7.2], [5.2, -27, 6.5], [-8.6, -2, 6.4], [9.2, -4, 6.6], [13.5, -26, 8.5], [-13, -24, 8]]) {
+  for (const [x, z, h] of list) {
     const y0 = groundY(x, z);
     solid.push([cyl(0.03, 0.17, h, 7), '#4b3a2d', [x, y0 + h / 2, z]]);
     const rows = light ? 11 : 15;
@@ -52,7 +62,7 @@ function trees(snow, solid, light) {
         const a = (i + r * 0.37 + rnd() * 0.35) / n * 2 * PI, L = len * (0.8 + rnd() * 0.35), dr = 0.3 + rnd() * 0.22, c = Math.cos(a), s = Math.sin(a), at = k => [x + s * L * k, y - Math.sin(dr) * L * k, z + c * L * k];
         const g = new T.ConeGeometry(L * 0.34, L * 1.05, 5); g.rotateX(PI / 2);
         solid.push([g, ['#1f3a2b', '#27452f', '#1a3126'][i % 3], at(0.5), [dr, a, 0, 'YXZ'], [1, 0.42, 1]]);
-        if (rnd() < 0.86) snow.push([lump(1, 7, 5, 0.8, 1.8, i + r), '#f2f7fd', [at(0.58)[0], at(0.58)[1] + L * 0.09, at(0.58)[2]], [dr, a, 0, 'YXZ'], [L * 0.2, L * 0.075, L * 0.42]]);
+        if (rnd() < cover) snow.push([lump(1, 7, 5, 0.8, 1.8, i + r), '#f2f7fd', [at(0.58)[0], at(0.58)[1] + L * 0.09, at(0.58)[2]], [dr, a, 0, 'YXZ'], [L * 0.2, L * 0.075, L * 0.42]]);
       }
     }
     snow.push([lump(0.11, 7, 5, 0.4), '#f2f7fd', [x, y0 + h, z], [0, 0, 0], [1, 1.6, 1]]);
@@ -76,6 +86,75 @@ function solidScenery() {
   for (const s of [-1, 1]) for (const y of [0.6, 1.4, 2.2]) p.push([cyl(0.025, 0.025, 25, 5), '#4c6b5a', [s * 14.5, y, -12], [PI / 2, 0, 0]]);
   return p;
 }
+
+// ---- 舞台ごとの小物。snow = 雪、solid = 物、glow = 光る物 ----
+const TREES = {
+  yard: [[-7.6, -18.5, 7], [8, -20, 8], [10, -12, 6.6], [-9.6, -10, 7.2], [5.2, -27, 6.5], [-8.6, -2, 6.4], [9.2, -4, 6.6], [13.5, -26, 8.5], [-13, -24, 8]],
+  park: [[-6.6, -14, 6.5], [6.4, -17, 7.5], [-3.6, -21, 7], [2.6, -23, 8], [8.8, -9, 6.5], [-9, -7, 7], [-8, 0, 6.4], [8.4, -1, 6.5], [-11, -18, 8], [11, -21, 8]],
+  lot: [[-12, -15, 6]],
+  night: [[-9, -6, 6.6], [9.6, -9, 7], [-10, -15, 7.5], [11, -18, 8], [-7.5, -23, 6.5], [8, -25, 7], [-14, -21, 8.5], [14, -13, 7.5]],
+};
+const mound = (x, z, s, h = 0.85) => [lump(1, 26, 14, 0.75, 2.6, x), W, [x, 0, z], [0, x, 0], [2.5 * s, h * s, 1.4 * s], 0.5];
+function parkProps(snow, solid, glow) {
+  for (const [x, z, s] of [[-9, -20, 1.6], [8, -14, 1.3], [0, -18, 1.1], [-10, -3, 1.3], [10.5, -5, 1.4]]) snow.push(mound(x, z, s));
+  // ブランコ
+  const c = '#3f6f9c'; for (const x of [-5.6, -2.2]) for (const k of [-1, 1]) solid.push([cyl(0.05, 0.05, 2.7, 8), c, [x, 1.25, -13 + k * 0.5], [k * 0.38, 0, 0]]);
+  solid.push([cyl(0.05, 0.05, 3.5, 8), c, [-3.9, 2.48, -13], [0, 0, PI / 2]]); snow.push([softBox(3.5, 0.07, 0.12, 0.03, 5, 0.03), W, [-3.9, 2.55, -13]]);
+  for (const x of [-4.7, -3.1]) { for (const k of [-0.22, 0.22]) solid.push([cyl(0.012, 0.012, 1.95, 4), '#777f86', [x + k, 1.5, -13]]); solid.push([box(0.52, 0.05, 0.22), '#6b4a33', [x, 0.52, -13]]); snow.push([softBox(0.5, 0.1, 0.22, 0.045, 5, 0.03), W, [x, 0.6, -13]]); }
+  // すべり台
+  solid.push([box(0.9, 0.08, 0.9), '#c5533b', [4.9, 1.8, -13.4]], [box(0.75, 0.06, 2.7), '#b9c0c4', [4.9, 0.98, -11.75], [0.62, 0, 0]]); for (const k of [-0.4, 0.4]) { solid.push([box(0.07, 0.3, 2.7), '#c5533b', [4.9 + k, 1.08, -11.75], [0.62, 0, 0]], [cyl(0.045, 0.045, 1.8, 7), '#c5533b', [4.9 + k, 0.9, -13.75]], [cyl(0.045, 0.045, 2.6, 7), '#c5533b', [4.9 + k, 1.3, -13]]); }
+  snow.push([softBox(0.72, 0.1, 2.5, 0.045, 7, 0.05), W, [4.9, 1.05, -11.75], [0.62, 0, 0]], [softBox(0.88, 0.16, 0.88, 0.07, 6, 0.05), W, [4.9, 1.91, -13.4]]);
+  // あずまや、ベンチ、街灯
+  for (const x of [-1.3, 1.3]) for (const z of [-1.1, 1.1]) solid.push([cyl(0.09, 0.09, 2.6, 8), '#5c4030', [8 + x * 0.9, 1.3, -20 + z]]); solid.push([new T.ConeGeometry(2.4, 1.1, 4), '#4a3a30', [8, 3.1, -20], [0, PI / 4, 0]]); snow.push([new T.ConeGeometry(2.42, 1.05, 4), W, [8, 3.27, -20], [0, PI / 4, 0]]);
+  for (const [x, z, a] of [[-6.3, -7, 0.9], [6.4, -5.5, -0.9]]) { const co = Math.cos(a), si = Math.sin(a); solid.push([box(1.6, 0.07, 0.42), '#6d4c35', [x, 0.45, z], [0, a, 0]], [box(1.6, 0.36, 0.06), '#6d4c35', [x - si * 0.24, 0.78, z - co * 0.24], [0, a, 0]]); for (const k of [-0.65, 0.65]) solid.push([box(0.07, 0.45, 0.4), '#33383c', [x + co * k, 0.22, z - si * k], [0, a, 0]]); snow.push([softBox(1.58, 0.17, 0.42, 0.075, 6, 0.06), W, [x, 0.56, z], [0, a, 0]]); }
+  for (const [x, z] of [[-5.6, -10], [6, -8]]) { solid.push([cyl(0.05, 0.08, 3.6, 8), '#2d3338', [x, 1.8, z]]); glow.push([new T.SphereGeometry(0.17, 12, 9), '#ffdf9a', [x, 3.72, z]]); snow.push([lump(0.2, 12, 7, 0.4), W, [x, 3.9, z], , [1, 0.45, 1]]); }
+}
+function lotProps(snow, solid, glow) {
+  // 空き地の土管
+  const pipe = (x, y, z, a = 0.12) => { const g = lathe([[0.42, -1.1], [0.55, -1.1], [0.55, 1.1], [0.42, 1.1], [0.42, -1.1]], 26); g.rotateX(PI / 2); solid.push([g, '#a5a29a', [x, y, z], [0, a, 0], , 2]); snow.push([softBox(0.62, 0.12, 2.1, 0.055, 7, 0.07), W, [x, y + 0.53, z], [0, a, 0]]); };
+  pipe(4.5, 0.55, -12.5); pipe(5.62, 0.55, -12.6); pipe(5.06, 1.5, -12.5);
+  // へい
+  for (let x = -15; x < 15; x += 1.5) solid.push([box(1.47, 1.6, 0.18), ['#a7a49c', '#9f9c94', '#aeaba3'][Math.abs(Math.round(x)) % 3], [x, 0.8, -17]]); solid.push([box(30.5, 0.1, 0.3), '#8f8c85', [-0.75, 1.65, -17]]);
+  for (let i = 0; i < 9; i++) snow.push([softBox(0.9 + rnd() * 1.4, 0.1, 0.3, 0.045, 6, 0.05), W, [-14 + i * 3.3 + rnd(), 1.74, -17]]);
+  // 家
+  for (const [x, z, w, h, wall, roof, a] of [[-11, -24, 7.5, 5, '#d9cfbb', '#59463d', 0.05], [-2.2, -25, 7, 5.4, '#c9d0cf', '#3f4f5f', -0.04], [6.2, -23.8, 6.6, 4.8, '#dcc6a8', '#6a3e34', 0.03], [14, -25, 7, 5.3, '#cfd3d6', '#454a50', 0]]) {
+    solid.push([box(w, h, 5), wall, [x, h / 2, z], [0, a, 0]]);
+    for (const k of [-1, 1]) solid.push([box(w + 0.8, 0.16, 3.4), roof, [x, h + 0.75, z + k * 1.45], [k * 0.5, a, 0]]);
+    snow.push([softBox(w + 0.5, 0.2, 1.9, 0.09, 9, 0.12), W, [x, h + 0.72, z + 1.9], [0.5, a, 0], , 0.5]);
+    for (const q of [-0.28, 0.26]) for (const y of [1.6, h - 1.2]) { solid.push([box(1.5, 1.15, 0.12), '#eceae4', [x + w * q, y, z + 2.5], [0, a, 0]], [box(1.34, 1, 0.12), '#5c7488', [x + w * q, y, z + 2.54], [0, a, 0]], [box(0.05, 1, 0.12), '#eceae4', [x + w * q, y, z + 2.57], [0, a, 0]]); }
+  }
+  // 電柱と電線
+  for (const x of [-7.4, 9.5]) { solid.push([cyl(0.1, 0.15, 8.4, 10), '#8e8b85', [x, 4.2, -16]], [box(1.8, 0.1, 0.1), '#6f6c66', [x, 7.7, -16]], [cyl(0.2, 0.2, 0.6, 10), '#7f8488', [x + 0.3, 6.9, -15.9]]); }
+  for (const y of [7.8, 7.4]) for (let i = 0; i < 8; i++) { const u = (i + 0.5) / 8, dip = 4 * u * (1 - u) * 0.6, sl = (1 - 2 * u) * -0.14; solid.push([cyl(0.014, 0.014, 2.14, 4), '#26292c', [-7.4 + 16.9 * u, y - dip, -16], [0, 0, PI / 2 + sl]]); }
+  // 枯れ草
+  for (let i = 0; i < 130; i++) { const x = (rnd() - 0.5) * 24, z = -16 + rnd() * 22; if (Math.abs(x) < 4.6 && z > -10.5) continue; for (let k = 0; k < 4; k++) solid.push([new T.ConeGeometry(0.018, 0.4 + rnd() * 0.35, 3), ['#a08a55', '#8a7a4a', '#77804a'][k % 3], [x + (rnd() - 0.5) * 0.25, groundY(x, z) + 0.17, z + (rnd() - 0.5) * 0.25], [(rnd() - 0.5) * 0.7, 0, (rnd() - 0.5) * 0.7]]); }
+}
+function nightProps(snow, solid, glow) {
+  for (const [x, z, s] of [[-10, -12, 1.4], [10, -14, 1.5], [-12, -4, 1.3]]) snow.push(mound(x, z, s));
+  // 照らされたゲレンデ。丸い山に、ナイター照明とリフトが並ぶ
+  const hill = (x, z) => -3 + 14 * Math.sqrt(Math.max(0, 1 - ((x - 3) / 34) ** 2 - ((z + 62) / 36) ** 2));
+  glow.push([new T.SphereGeometry(1, 40, 24), '#1c2c4b', [3, -3, -62], , [34, 14, 36]], [new T.SphereGeometry(1, 40, 24), '#38507c', [3, -2.75, -61.8], , [9, 14, 36]]);
+  for (let i = 0; i < 34; i++) { const l = i % 2, x = l ? -7 - rnd() * 15 : 13 + rnd() * 14, z = -32 - rnd() * 26, h = 1.6 + rnd() * 1.6; glow.push([new T.ConeGeometry(h * 0.3, h, 6), ['#101b30', '#142139'][i % 2], [x, hill(x, z) + h / 2 - 0.2, z]]); }
+  for (let i = 0; i < 6; i++) for (const x of [-5.2, 11.2]) { const z = -31 - i * 5.5; solid.push([cyl(0.06, 0.06, 2, 5), '#1a2436', [x, hill(x, z) + 1, z]]); glow.push([new T.SphereGeometry(0.24, 8, 6), '#fff2c8', [x, hill(x, z) + 2, z]]); }
+  let from = null;
+  for (let i = 0; i < 6; i++) {
+    const x = 6, z = -27 - i * 6, y = hill(x, z) + 4.5; solid.push([cyl(0.08, 0.12, 4.6, 6), '#6c7683', [x, y - 2.3, z]], [box(2.4, 0.12, 0.12), '#6c7683', [x, y, z]]);
+    if (from) for (const k of [-1.1, 1.1]) { const dy = y - from[0], dz = z - from[1], len = Math.hypot(dy, dz); solid.push([cyl(0.02, 0.02, len, 4), '#8b95a2', [x + k, y - dy / 2, z - dz / 2], [Math.atan2(dz, dy), 0, 0]], [cyl(0.02, 0.02, 1.1, 4), '#8b95a2', [x + k, y - dy / 2 - 0.55, z - dz / 2]], [box(0.9, 0.35, 0.3), '#b3322b', [x + k, y - dy / 2 - 1.2, z - dz / 2]]); }
+    from = [y, z];
+  }
+  // 山小屋。窓に灯りがともる
+  solid.push([box(6.4, 2.9, 4), '#5a3d2a', [-6.4, 1.45, -20]]); for (const y of [0.5, 1, 1.5, 2, 2.5]) solid.push([box(6.5, 0.06, 4.1), '#3d291c', [-6.4, y, -20]]);
+  for (const k of [-1, 1]) { solid.push([box(3.9, 0.16, 5), '#33241b', [-6.4 + k * 1.75, 3.75, -20], [0, 0, -k * 0.5]]); snow.push([softBox(3.9, 0.42, 5, 0.18, 9, 0.16), W, [-6.4 + k * 1.75, 4.02, -20], [0, 0, -k * 0.5]]); }
+  for (const x of [-8.4, -6.4, -4.4]) { glow.push([box(1.05, 0.95, 0.08), '#ffbe5c', [x, 1.55, -17.96]]); solid.push([box(0.06, 0.95, 0.1), '#33241b', [x, 1.55, -17.93]], [box(1.05, 0.06, 0.1), '#33241b', [x, 1.55, -17.93]]); }
+  // コートの照明塔
+  for (const [x, z] of [[-5.2, 3], [5.2, -3], [5.6, 7.5]]) { solid.push([cyl(0.07, 0.1, 6.2, 8), '#59636f', [x, 3.1, z]], [box(0.9, 0.35, 0.3), '#3a424c', [x - Math.sign(x) * 0.35, 6.2, z], [0, 0, Math.sign(x) * 0.5]]); glow.push([box(0.8, 0.05, 0.25), '#fff6da', [x - Math.sign(x) * 0.42, 6.02, z], [0, 0, Math.sign(x) * 0.5]]); }
+}
+const LOOK = {
+  yard: { fog: ['#cfe0ee', 18, 95], env: 0.7, exp: 0.98, sun: ['#ffe6bf', 3.1, 7.2], ground: '#f1f6fc', fall: 0 },
+  park: { fog: ['#c3ccd5', 7, 33], env: 1.0, exp: 0.92, sun: ['#eef3f8', 0.75, 9], ground: '#eef3f8', fall: 1 },
+  lot: { fog: ['#e6e2d4', 20, 100], env: 0.72, exp: 0.98, sun: ['#ffd9a0', 3.0, 5.6], ground: '#ffffff', fall: 0 },
+  night: { fog: ['#101b31', 16, 95], env: 1.5, exp: 1.3, sun: ['#8fb0ff', 0.9, 9], ground: '#eef4fc', fall: 0.4 },
+};
 
 const tA = V(), tB = V(), tC = V(), Z = V(0, 0, 1);
 /** 2本の棒を関節でつなぐ。from から to へ届かせ、pole の向きに曲げる */
@@ -207,9 +286,7 @@ export class View {
     r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 0.98;
     r.shadowMap.enabled = true; r.shadowMap.type = light ? T.PCFShadowMap : T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
     this.maxRatio = Math.min(window.devicePixelRatio || 1, light ? 1.5 : 2); this.minRatio = Math.min(this.maxRatio, 0.8); this.ratio = this.maxRatio;
-    const s = this.scene = new T.Scene(), sky = skyTexture();
-    s.background = sky; s.fog = new T.Fog('#cfe0ee', 18, 95);
-    const pm = new T.PMREMGenerator(r); s.environment = pm.fromEquirectangular(sky).texture; s.environmentIntensity = 0.7; pm.dispose();
+    const s = this.scene = new T.Scene(); s.fog = new T.Fog('#cfe0ee', 18, 95);
     const sun = this.sun = new T.DirectionalLight('#ffe6bf', 3.1); sun.position.set(-8, 7.2, 4.5); sun.castShadow = true;
     const sc = sun.shadow.camera; sc.left = -9; sc.right = 9; sc.top = 7.5; sc.bottom = -7.5; sc.near = 1; sc.far = 30;
     sun.shadow.mapSize.set(light ? 1024 : 2048, light ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2.5; s.add(sun, sun.target);
@@ -231,24 +308,31 @@ export class View {
     // 地面。試合場は足あと入り、外は起伏のある雪原
     const court = new T.PlaneGeometry(COURT.w, COURT.d).rotateX(-PI / 2);
     const st = F.walls.map(w => [COURT.w / 2 + w.x, COURT.d / 2 + w.z + Math.sign(w.z) * F.cover, 15, 0.75]);
-    const flat = std({ color: '#f1f6fc', roughness: 0.92, normalMap: courtNormal(COURT.w, COURT.d, light ? 40 : 72, st), normalScale: n2(1) });
+    this.flat = std({ color: '#f1f6fc', roughness: 0.92, normalMap: courtNormal(COURT.w, COURT.d, light ? 40 : 72, st), normalScale: n2(1), map: canvas(4, 4, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); }) });
+    this.white = this.flat.map; this.nm = nm; this.mats = mats;
     const still = m => { m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; s.add(m); return m; };
-    still(new T.Mesh(court, flat));
+    still(new T.Mesh(court, this.flat));
     const field = new T.PlaneGeometry(100, 100, light ? 48 : 110, light ? 48 : 110).rotateX(-PI / 2), fp = field.attributes.position, fu = field.attributes.uv;
     for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i); fp.setY(i, groundY(x, z) - (Math.abs(x) < 6.5 && Math.abs(z) < 11 ? 0.06 : 0.004)); fu.setXY(i, x / 2, z / 2); }
-    field.computeVertexNormals();
-    still(new T.Mesh(field, std({ color: '#f1f6fc', roughness: 0.92, normalMap: nm, normalScale: n2(0.75) }))).receiveShadow = false;
+    field.computeVertexNormals(); field.setAttribute('color', new T.BufferAttribute(new Float32Array(fp.count * 3).fill(1), 3)); this.field = field;
+    still(new T.Mesh(field, this.wide = std({ vertexColors: true, color: '#f1f6fc', roughness: 0.92, normalMap: nm, normalScale: n2(0.75) }))).receiveShadow = false;
     // 線は雪に色を付けたもの。かすれている
     const line = (w, d, c) => new T.Mesh(new T.PlaneGeometry(w, d).rotateX(-PI / 2), new T.MeshStandardMaterial({ map: canvas(512, 16, (g, a, b) => { for (let i = 0; i < 2600; i++) { const v = rnd(); g.fillStyle = `rgba(${c},${0.12 + rnd() * 0.3})`; g.fillRect(rnd() * a, b / 2 + (v - 0.5) * b * (0.6 + rnd() * 0.4), 1 + rnd() * 5, 1 + rnd() * 2); } }), transparent: true, depthWrite: false, roughness: 1 }));
     const mid = line(8, 0.13, '205,70,40'); mid.position.y = 0.008; still(mid);
     for (const x of [-4, 4]) { const l = line(20, 0.12, '40,95,165'); l.position.set(x, 0.008, 0); l.rotation.y = PI / 2; still(l); }
 
-    const wallsAndSnow = snowScenery(light), treeSnow = [], solid = solidScenery(); trees(treeSnow, solid, light);
-    still(new T.Mesh(merge(wallsAndSnow), mats.snow)).castShadow = true;
-    still(new T.Mesh(merge(treeSnow), std({ vertexColors: true, roughness: 0.95 }))).receiveShadow = false;
-    still(new T.Mesh(merge(solid), std({ vertexColors: true, roughness: 0.95 }))).receiveShadow = false;
-    const school = new T.Mesh(new T.PlaneGeometry(26.4, 10), std({ map: schoolTexture(), roughness: 0.9, envMapIntensity: 1.5 })); school.position.set(-1.5, 5, -33.3); still(school).receiveShadow = false;
-    const hills = new T.Mesh(new T.PlaneGeometry(230, 26), new T.MeshBasicMaterial({ map: hillsTexture(), transparent: true, fog: false, toneMapped: false })); hills.position.set(0, 9, -72); still(hills).receiveShadow = false;
+    const wp = wallParts(light); this.wallMesh = still(new T.Mesh(merge(wp.parts), mats.snow)); this.wallMesh.castShadow = true;
+    this.wallRanges = wp.ranges; this.wallPos = this.wallMesh.geometry.attributes.position.array.slice(); this.wallRows = F.walls.map(() => CFG.wall.rows);
+    // 夜の灯り。使わない舞台では計算に入れない
+    this.lamps = CFG.stages.night.lamps.map((l, i) => { const q = new T.SpotLight('#ffe2ad', 260, 16, 0.6, 0.55, 1.7); q.position.set(i ? 5 : -5, 6.1, l.z); q.target.position.set(l.x, 0, l.z); q.visible = false; s.add(q, q.target); return q; });
+    // 走った足あとと、玉が落ちた穴。古いものから入れかえる
+    this.prints = ['print', 'pit'].map((k, i) => {
+      const n = (light ? [130, 40] : [260, 80])[i], m = new T.InstancedMesh(new T.PlaneGeometry(i ? 0.62 : 0.26, i ? 0.62 : 0.4).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: markTexture(k), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), n);
+      m.count = 0; m.frustumCulled = false; m.position.y = 0.012 + i * 0.002; s.add(m); return { m, n, at: 0 };
+    });
+    // 降る雪
+    this.flakes = light ? 260 : 620; const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.BufferAttribute(Float32Array.from({ length: this.flakes * 3 }, () => Math.random()), 3).setUsage(T.DynamicDrawUsage));
+    this.fall = new T.Points(fg, new T.PointsMaterial({ map: softDot('255,255,255', 1), size: 0.085, transparent: true, depthWrite: false, fog: false, opacity: 0.95 })); this.fall.frustumCulled = false; s.add(this.fall);
 
     // match.actors と同じ並び
     this.men = ['blue', 'red'].flatMap(t => [1, 2, 3].map(n => new Fighter(s, t, n, mats)));
@@ -273,18 +357,55 @@ export class View {
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resize();
   }
+  /** 舞台を組み立てる。前の舞台の物は捨てる */
+  setStage(id) {
+    if (this.stage === id) return; this.stage = id;
+    const s = this.scene, L = LOOK[id], light = this.light, night = id === 'night';
+    if (this.set) { this.set.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== this.mats.snow) { o.material.map?.dispose(); o.material.dispose(); } } }); s.remove(this.set); s.background.dispose(); this.envRT.dispose(); }
+    const sky = skyTexture(id), pm = new T.PMREMGenerator(this.r); s.background = sky; this.envRT = pm.fromEquirectangular(sky); s.environment = this.envRT.texture; pm.dispose();
+    s.environmentIntensity = L.env; s.fog.color.set(L.fog[0]); s.fog.near = L.fog[1]; s.fog.far = L.fog[2]; if (id === 'park') { s.background.dispose(); s.background = new T.Color(L.fog[0]); s.background.dispose = () => {}; }
+    this.r.toneMappingExposure = L.exp; this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1]; this.sunY = L.sun[2]; this.lamps.forEach(q => { q.visible = night; });
+    if (this.flat.map !== this.white) this.flat.map.dispose(); this.flat.map = id === 'lot' ? mudTexture(COURT.w, COURT.d) : this.white;
+    this.flat.color.set(L.ground); this.wide.color.set(L.ground); this.flat.roughness = this.wide.roughness = id === 'lot' ? 0.6 : 0.92;
+    const fp = this.field.attributes.position, fc = this.field.attributes.color, a = new T.Color('#f0f4f8'), b = new T.Color('#7d6a4c'), c = new T.Color();
+    for (let i = 0; i < fp.count; i++) { if (id === 'lot') c.copy(a).lerp(b, thaw(fp.getX(i), fp.getZ(i)) * 0.9); else c.set('#ffffff'); fc.setXYZ(i, c.r, c.g, c.b); } fc.needsUpdate = true;
+    this.mats.ball.emissiveIntensity = night ? 1.5 : 0.35;
+    const g = this.set = new T.Group(), still = m => { m.updateMatrix(); m.matrixAutoUpdate = false; g.add(m); return m; }, std = o => new T.MeshStandardMaterial(o);
+    const treeSnow = [], snow = id === 'yard' ? yardSnow() : [], solid = id === 'yard' ? solidScenery() : [], glow = [];
+    if (id === 'park') parkProps(snow, solid, glow); if (id === 'lot') lotProps(snow, solid, glow); if (night) nightProps(snow, solid, glow);
+    trees(TREES[id], treeSnow, solid, light, id === 'lot' ? 0.25 : 0.86);
+    still(new T.Mesh(merge([...snow, ...treeSnow]), std({ vertexColors: true, roughness: 0.92, normalMap: this.nm, normalScale: new T.Vector2(0.7, 0.7) })));
+    still(new T.Mesh(merge(solid), std({ vertexColors: true, roughness: 0.92, side: id === 'lot' ? T.DoubleSide : 0 })));
+    if (glow.length) still(new T.Mesh(merge(glow), new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false })));
+    if (id === 'yard') { const school = new T.Mesh(new T.PlaneGeometry(26.4, 10), std({ map: schoolTexture(), roughness: 0.9, envMapIntensity: 1.5 })); school.position.set(-1.5, 5, -33.3); still(school); }
+    if (id !== 'park') { const hills = new T.Mesh(new T.PlaneGeometry(230, 26), new T.MeshBasicMaterial({ map: hillsTexture(id), transparent: true, fog: false, toneMapped: false })); hills.position.set(0, 9, -78); still(hills); }
+    s.add(g); this.fallAmount = L.fall; this.fall.visible = L.fall > 0; this.fall.geometry.setDrawRange(0, Math.round(this.flakes * L.fall));
+    this.r.compile(s, this.cam);
+  }
+  /** 地面に跡を付ける。kind 0 = 足、1 = 穴 */
+  print(kind, x, z, a = Math.random() * 6) {
+    const p = this.prints[kind]; this.m4.makeRotationY(a).setPosition(x, 0, z); p.m.setMatrixAt(p.at, this.m4); p.at = (p.at + 1) % p.n; p.m.count = Math.min(p.n, p.m.count + 1); p.m.instanceMatrix.needsUpdate = true;
+  }
+  /** 壁の、残っている段だけを見せる */
+  setWall(i, rows) {
+    if (this.wallRows[i] === rows) return; this.wallRows[i] = rows;
+    const at = this.wallMesh.geometry.attributes.position, arr = at.array;
+    this.wallRanges[i].forEach(([a, b], k) => { const n = this.wallRanges[i].length, keep = k < Math.ceil(rows / CFG.wall.rows * n); if (keep) arr.set(this.wallPos.subarray(a * 3, b * 3), a * 3); else arr.fill(-9, a * 3, b * 3); });
+    at.needsUpdate = true;
+  }
   resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; this.w = w; this.h = h;
     this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false);
     this.cam.aspect = w / h; this.cam.fov = 44; this.cam.updateProjectionMatrix();
   }
-  /** 遅い端末では、まず影の更新を半分にし、次に画面の細かさを下げて動きを優先する */
+  /** 遅い端末では、影の更新を半分、降る雪を減らす、の順に試し、最後に画面の細かさを下げて動きを優先する */
   adapt(ms) {
     if (ms > 120) return;
     this.avg += (ms - this.avg) * 0.05; this.slow = this.avg > 20 ? this.slow + 1 : 0;
     if (this.slow < 30) return;
     this.slow = 0; this.avg = 16;
     if (!this.half) this.half = true;
+    else if (this.fall.visible && this.fall.geometry.drawRange.count > this.flakes * 0.4) this.fall.geometry.setDrawRange(0, Math.round(this.flakes * 0.35));
     else if (this.ratio > this.minRatio) { this.ratio = Math.max(this.minRatio, this.ratio - 0.25); this.resize(); }
   }
   cloud(x, y, z, s0, s1, a, life, vx = 0, vy = 0, vz = 0) {
@@ -311,6 +432,7 @@ export class View {
   reset() {
     this.bits = []; for (const f of this.men) { f.setSnow(0); f.cheer = 0; f.hitT = 9; f.yaw = null; f.swing = 0; }
     for (const f of this.flags) { f.g.position.set(0, 0, f.side * F.flagZ); f.g.rotation.set(0, 0, 0); }
+    this.prints.forEach(p => { p.m.count = 0; p.at = 0; }); F.walls.forEach((w, i) => this.setWall(i, CFG.wall.rows));
     this.camX = null;
   }
   man(match, a) { return this.men[match.actors.indexOf(a)]; }
@@ -321,6 +443,7 @@ export class View {
       if ((f.breath -= dt) < 0) { f.breath = 2.2 + Math.random(); if (a.stance > 0.8 && a.state !== 'dive') this.cloud(a.x - Math.sin(a.face) * 0.25, 1.55, a.z - Math.cos(a.face) * 0.25, 0.05, 0.42, 0.28, 1.1, 0.12, 0.12, -a.team * 0.3); }
       if (a.state === 'windup' && a.team < 0 && mk < 3) { const m = this.marks[mk++], d = Math.max(1, (this.cam.position.z - a.z) / 11); m.visible = true; m.scale.setScalar(d); m.position.set(a.x + 0.45, 1.75 + Math.sin(time * 30) * 0.02, a.z); }
       if (a.state === 'run' && (f.puffAt = (f.puffAt || 0) - dt) < 0) { f.puffAt = 0.13; this.burst(a.x, 0.06, a.z, 3, 0.8); }
+      if ((a.state === 'run' || (a.state === 'out' && Math.hypot(a.vx, a.vz) > 0.1)) && (f.stepAt = (f.stepAt || 0) - dt) < 0) { f.stepAt = a.state === 'run' ? 0.17 : 0.28; f.foot = -(f.foot || 1); this.print(0, a.x + Math.cos(a.face) * 0.13 * f.foot, a.z - Math.sin(a.face) * 0.13 * f.foot, a.face + f.foot * 0.12); }
     });
     for (; mk < 3; mk++) this.marks[mk].visible = false;
     this.flying.forEach(({ g }, i) => { const b = match.balls[i]; g.visible = !!b; if (b) { g.position.set(b.x, b.y, b.z); g.scale.setScalar(b.r); g.rotation.x = time * 9; } });
@@ -340,6 +463,12 @@ export class View {
       c.t += dt; const u = c.t / c.life; c.m.visible = u < 1; if (u >= 1) continue;
       c.m.position.addScaledVector(c.v, dt); c.v.multiplyScalar(0.965); c.m.scale.setScalar(lerp(c.s0, c.s1, Math.sqrt(u))); c.m.material.opacity = c.a * (1 - u) ** 1.4;
     }
+    // 降る雪。横風に乗って流れる
+    if (this.fall.visible) {
+      const p = this.fall.geometry.attributes.position, q = p.array, n = this.fall.geometry.drawRange.count, wx = (match.wind || 0) * 3.4 * dt / 13, fy = (this.stage === 'park' ? 2.1 : 0.8) * dt / 8;
+      for (let i = 0; i < n; i++) { const j = i * 3; q[j] = (q[j] + wx * (0.7 + (i % 7) * 0.1) + Math.sin(time * 1.3 + i) * 0.0004 + 1) % 1; q[j + 1] = (q[j + 1] - fy * (0.7 + (i % 5) * 0.15) + 1) % 1; }
+      p.needsUpdate = true; this.fall.scale.set(13, 8, 19); this.fall.position.set((this.camX || 0) - 6.5, 0, (this.camZ || 7) - 16);
+    }
     const opt = ui.goals && !over ? match.options(me).filter(o => o.to === 'flag' || o.z < me.z - 1) : [];
     this.goals.forEach((m, i) => { const o = opt[i]; m.visible = !!o; if (o) { const fl = o.to === 'flag', d = (this.cam.position.z - o.z) / 9; m.material.color.set(fl ? '#ff5a1f' : '#1f7bff'); m.material.opacity = fl ? 1 : 0.8; m.scale.setScalar((fl ? 0.6 : 0.36) * Math.max(0.8, d)); m.position.set(o.x, (fl ? 2.75 : 1.35) + Math.abs(Math.sin(time * 4)) * 0.12, fl ? o.z : F.walls[o.to].z); } });
     this.you.visible = !!ui.play && !over; this.you.position.set(me.x, lerp(1.35, 2.12, me.stance), me.z); this.you.scale.setScalar(0.24);
@@ -350,23 +479,25 @@ export class View {
     this.cam.position.set(cx + Math.sin(time * 60) * k, 3.3 + Math.cos(time * 47) * k, this.camZ + 4.7); this.cam.lookAt(this.camX * 0.5, 0.55, this.camZ - 6.5);
     // 自分の旗がカメラの前に来て視界をふさぐときは隠す
     this.flags[0].g.visible = this.cam.position.z < F.flagZ - 0.5;
-    const tz = Math.round((this.camZ - 5) * 4) / 4; this.sun.target.position.set(0, 0, tz); this.sun.position.set(-8, 7.2, tz + 4.5);
+    const tz = Math.round((this.camZ - 5) * 4) / 4; this.sun.target.position.set(0, 0, tz); this.sun.position.set(-8, this.sunY, tz + 4.5);
     if (!this.half || ++this.tick % 2) this.r.shadowMap.needsUpdate = true;
     this.r.render(this.scene, this.cam);
   }
   /** 決着の瞬間を、正面の低い位置から撮る。同じフレームの中で写し取る */
   snap(who) {
+    const night = this.stage === 'night', glow = this.sun.intensity;
     const c = this.cam, asp = c.aspect, fov = c.fov, dive = who.state === 'dive', d = dive ? 3.5 : 2.5, f = who.face;
     const hide = [...this.goals, ...this.marks, this.you], was = hide.map(m => m.visible); hide.forEach(m => { m.visible = false; });
     const px = who.x - Math.sin(f) * (d + (dive ? 0.5 : 0)) - Math.cos(f) * 0.95, pz = who.z - Math.cos(f) * (d + (dive ? 0.5 : 0)) + Math.sin(f) * 0.95;
     c.position.set(px, dive ? 0.62 : 1.45, pz); c.lookAt(who.x - Math.sin(f) * (dive ? 0.6 : 0), dive ? 0.78 : 1.3, who.z - Math.cos(f) * (dive ? 0.6 : 0));
     c.fov = this.w < this.h ? 2 * Math.atan(Math.tan(0.36) * this.h / this.w * 0.75) * 180 / PI : 42; c.updateProjectionMatrix();
-    this.sun.target.position.z = who.z; this.sun.position.z = who.z + 4.5; this.r.shadowMap.needsUpdate = true;
+    this.sun.target.position.z = who.z; this.sun.position.z = who.z + 4.5; if (night) { this.sun.position.set(c.position.x - Math.cos(f) * 2.5, 4.2, c.position.z + Math.sin(f) * 2.5); this.sun.intensity = 2.6; }   // 夜の写真はフラッシュをたく
+    this.r.shadowMap.needsUpdate = true;
     this.flags.forEach(q => { q.g.visible = true; });
     this.r.render(this.scene, c);
     const W = this.canvas.width, H = this.canvas.height, sw = Math.min(W, H * 4 / 3), sh = sw * 0.75, o = document.createElement('canvas'); o.width = 640; o.height = 480;
     o.getContext('2d').drawImage(this.canvas, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, 640, 480);
-    c.fov = fov; c.aspect = asp; c.updateProjectionMatrix(); hide.forEach((m, i) => { m.visible = was[i]; });
+    this.sun.intensity = glow; c.fov = fov; c.aspect = asp; c.updateProjectionMatrix(); hide.forEach((m, i) => { m.visible = was[i]; });
     return o.toDataURL('image/jpeg', 0.86);
   }
 }

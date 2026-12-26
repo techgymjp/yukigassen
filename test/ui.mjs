@@ -1,4 +1,4 @@
-// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc] （先に python3 -m http.server 8123）
+// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages] （先に python3 -m http.server 8123）
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 const [mode, out] = [process.argv[2], process.argv[3] || '/tmp'];
@@ -81,6 +81,35 @@ if (mode === 'pc') {
   await p.evaluate(() => { navigator.share = undefined; const m = __game.match, foes = m.actors.filter(a => a.team < 0 && a.alive); foes.forEach(f => m.knock(f, { from: m.me })); return m.over; });
   await p.waitForSelector('#result:not([hidden])', { timeout: 9000 }); await p.click('#share');
   ok((await p.inputValue('#shareText')).includes('#techgym\nhttps://techgymjp.github.io/yukigassen/'), '共有機能がないとき'); await p.screenshot({ path: out + '/pcres.png' });
+}
+if (mode === 'stages') {
+  const p = await open(phone), res = () => p.waitForSelector('#result:not([hidden])', { timeout: 15000 });
+  const begin = async sel => { await p.tap(sel); await p.waitForFunction(() => document.body.dataset.screen === 'play' && document.getElementById('load').hidden && !__game.match.over, null, { timeout: 20000 }); };
+  const finish = team => p.evaluate(team => { const m = __game.match; m.actors.filter(a => a.team !== team && a.alive).forEach(f => m.knock(f, { from: m.actors.find(a => a.team === team) })); }, team);
+  const names = [], mem = [];
+  for (let i = 0; i < 4; i++) {
+    await begin(i ? '#again' : '#start'); await p.waitForTimeout(500); await p.screenshot({ path: `${out}/stage${i}.png` });
+    names.push(await p.evaluate(() => __game.match.stage + ':' + (__game.view.stage === __game.match.stage))); mem.push(await p.evaluate(() => __game.view.r.info.memory.geometries));
+    if (i === 1) { await finish(-1); await res(); ok(await p.evaluate(() => localStorage.getItem('yuki.stage')) === '1', '負けても同じ舞台からやり直せる'); await begin('#again'); }
+    if (i === 0) {
+      await p.waitForTimeout(1200);
+      const w = await p.evaluate(() => { const m = __game.match, foe = m.actors[4], w = m.walls[foe.spot], me = m.me; m.actors.forEach(a => { if (a.brain) a.brain.wait = a.brain.move = 99; }); const h = w.h; m.flying ??= []; me.x = w.x; me.z = 3; me.stance = 1; foe.state = 'hide'; foe.stance = 0; me.hold = 1.5; m.throwAt(me, foe); return { i: foe.spot, h }; });
+      await p.waitForTimeout(1500); const h = await p.evaluate(i => [__game.match.walls[i].h, __game.view.wallRows[i]], w.i); ok(h[0] < w.h && h[1] === 2, `固い玉で壁が崩れる ${w.h}→${h[0].toFixed(2)}`);
+    }
+    await finish(1); await res(); await p.waitForTimeout(100);
+  }
+  ok(names.join() === 'yard:true,park:true,lot:true,night:true', '4つの舞台を順に進む ' + names); ok(Math.max(...mem) - Math.min(...mem) < 8, '前の舞台の物が残らない ' + mem);
+  ok(await p.evaluate(() => document.getElementById('kind').textContent.includes('制覇') && localStorage.getItem('yuki.stage') === '0'), '4つ勝つと制覇'); await p.screenshot({ path: out + '/cleared.png' });
+  await p.tap('#home'); await begin('#daily'); const look = () => p.evaluate(() => { const m = __game.match; return JSON.stringify([m.stage, m.gusts, m.actors.map(a => a.brain && [a.brain.wait, a.brain.move, a.brain.miss])]); });
+  const a = await look(); await p.evaluate(() => __game.start('daily')); const b = await look(); ok(a === b, '今日の雪は何度作っても同じ条件');
+  await finish(1); await res(); ok(await p.evaluate(() => document.getElementById('again').hidden && !document.getElementById('tomorrow').hidden), '今日の雪はやり直せない'); await p.waitForTimeout(100); await p.screenshot({ path: out + '/daily.png' });
+  await p.tap('#home'); await p.tap('#daily'); await res(); ok(await p.evaluate(() => document.body.dataset.screen === 'result'), '2回目は今日の結果を見せる');
+  await p.evaluate(() => { navigator.share = async d => { window.__shared = d; }; }); await p.tap('#share'); await p.waitForTimeout(100); const d = await p.evaluate(() => window.__shared.text); ok(d.includes('今日の雪') && d.includes('#techgym'), 'シェア ' + d.replace('\n', ' / '));
+  await p.setViewportSize({ width: 360, height: 640 }); await p.tap('#home');
+  const { LANGS, text } = await p.evaluate(async () => { const m = await import('./src/i18n.js'); return { LANGS: m.LANGS, text: Object.fromEntries(m.LANGS.map(l => [l, m.text(l)])) }; });
+  for (const l of LANGS) { const bad = await p.evaluate(([l, t]) => {
+    const r = [], hud = document.getElementById('hud'), b = document.getElementById('banner'); document.documentElement.lang = l; hud.hidden = false;
+    for (const k of ['yard', 'park', 'lot', 'night']) { bannerName.textContent = `${t.daily}: ${t[k]}`; bannerTip.textContent = t[k + 'Tip']; if (b.scrollWidth > b.clientWidth + 1 || b.offsetHeight > 190) r.push(k + b.offsetHeight); } hud.hidden = true; return r; }, [l, text[l]]); if (bad.length) ok(false, l + ' 舞台名 ' + bad); }
 }
 ok(!errors.length, 'エラーなし ' + errors.join(' | '));
 await browser.close();

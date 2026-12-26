@@ -150,19 +150,28 @@ export function canvas(w, h, draw) {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const grad = (g, y0, y1, stops) => { const a = g.createLinearGradient(0, y0, 0, y1); stops.forEach(([p, c]) => a.addColorStop(p, c)); return a; };
-export const skyTexture = () => {
+const SKY = {
+  yard: { top: ['#2f6fb8', '#6fa8dc', '#bcd9ee', '#dcebf5'], low: ['#dfe9f3', '#c4d4e6'], clouds: 46, puff: 0.2 },
+  park: { top: ['#8c9cac', '#a3b1bf', '#bcc7d1', '#c9d2da'], low: ['#cbd4dc', '#aebac6'], clouds: 90, puff: 0.12 },
+  lot: { top: ['#5f97c9', '#93bcdc', '#dfe0d2', '#f2e6cf'], low: ['#e4dccb', '#b9b09c'], clouds: 60, puff: 0.24 },
+  night: { top: ['#04070f', '#0a1326', '#142342', '#1d3157'], low: ['#1b2a48', '#0c1526'], clouds: 10, puff: 0.03, stars: 520 },
+};
+export const skyTexture = kind => {
+  const K = SKY[kind];
   const t = canvas(1024, 512, (g, w, h) => {
-    g.fillStyle = grad(g, 0, h / 2, [[0, '#2f6fb8'], [0.55, '#6fa8dc'], [0.9, '#bcd9ee'], [1, '#dcebf5']]); g.fillRect(0, 0, w, h / 2);
-    g.fillStyle = grad(g, h / 2, h, [[0, '#dfe9f3'], [1, '#c4d4e6']]); g.fillRect(0, h / 2, w, h / 2);
-    for (let i = 0; i < 46; i++) {               // 薄い雲
+    g.fillStyle = grad(g, 0, h / 2, [[0, K.top[0]], [0.55, K.top[1]], [0.9, K.top[2]], [1, K.top[3]]]); g.fillRect(0, 0, w, h / 2);
+    g.fillStyle = grad(g, h / 2, h, [[0, K.low[0]], [1, K.low[1]]]); g.fillRect(0, h / 2, w, h / 2);
+    for (let i = 0; i < (K.stars || 0); i++) { g.fillStyle = `rgba(255,255,255,${0.25 + rnd() * 0.75})`; const q = rnd() < 0.1 ? 1.6 : 0.8; g.fillRect(rnd() * w, rnd() * h * 0.47, q, q); }
+    for (let i = 0; i < K.clouds; i++) {               // 薄い雲
       const x = rnd() * w, y = h * (0.27 + rnd() * 0.19), L = 40 + rnd() * 110;
-      for (let k = 0; k < 12; k++) { const r = 8 + rnd() * 16, a = x + (rnd() - 0.5) * L, b = y + (rnd() - 0.5) * 9, q = g.createRadialGradient(a, b, 0, a, b, r); q.addColorStop(0, 'rgba(255,255,255,.2)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(a - r, b - r, r * 2, r * 2); }
+      for (let k = 0; k < 12; k++) { const r = 8 + rnd() * 16, a = x + (rnd() - 0.5) * L, b = y + (rnd() - 0.5) * 9, q = g.createRadialGradient(a, b, 0, a, b, r); q.addColorStop(0, `rgba(255,255,255,${K.puff})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(a - r, b - r, r * 2, r * 2); }
     }
   });
   t.mapping = T.EquirectangularReflectionMapping; return t;
 };
-export const hillsTexture = () => canvas(1024, 256, (g, w, h) => {
-  for (const [base, amp, top, low, f, sn] of [[0.5, 0.75, '#e6eef7', '#a9c1da', 3.1, 1], [0.25, 0.42, '#8fa7b9', '#b4c8d8', 7, 0]]) {
+const HILL = { yard: ['#e6eef7', '#a9c1da', '#8fa7b9', '#b4c8d8'], lot: ['#dfe6ea', '#b7c2c4', '#8f9a8c', '#c3c8b8'], night: ['#26395c', '#16233d', '#0d1729', '#16233d'] };
+export const hillsTexture = kind => canvas(1024, 256, (g, w, h) => {
+  for (const [base, amp, top, low, f, sn] of [[0.5, 0.75, HILL[kind][0], HILL[kind][1], 3.1, 1], [0.25, 0.42, HILL[kind][2], HILL[kind][3], 7, 0]]) {
     const at = x => h - h * (base * 0.6 + amp * (noise(x / w * f * 2 + sn * 31, 3) * 0.6 + noise(x / w * f * 6, 8 + sn) * 0.25 + noise(x / w * f * 22, 5) * 0.1) * 0.75);
     g.fillStyle = grad(g, h * 0.15, h, [[0, top], [1, low]]); g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 2) g.lineTo(x, at(x)); g.lineTo(w, h); g.fill();
     // 斜面の影と林
@@ -190,5 +199,22 @@ export const schoolTexture = () => canvas(1024, 512, (g, w, h) => {
       for (let k = 0; k < 5; k++) { g.fillStyle = grad(g, y + wh + 10, y + wh + 34, [[0, 'rgba(80,72,58,.25)'], [1, 'rgba(80,72,58,0)']]); g.fillRect(x + rnd() * ww, y + wh + 10, 1 + rnd() * 3, 24); }
     }
   }
+});
+/** 春先の、土がのぞく雪。w×d m、中心が原点 */
+export const thaw = (x, z) => Math.max(0, Math.min(1, (noise(x * 0.55 + 20, z * 0.55 + 20) * 0.65 + noise(x * 2.1 + 3, z * 2.1 + 3) * 0.25 + noise(x * 7, z * 7) * 0.1 - 0.56) * 9));
+export const mudTexture = (w, d) => canvas(384, Math.round(384 * d / w), (g, a, b) => {
+  const im = g.createImageData(a, b);
+  for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) {
+    const k = thaw((x / a - 0.5) * w, (y / b - 0.5) * d), n = noise(x * 0.31, y * 0.31) * 0.6 + noise(x * 0.9, y * 0.9) * 0.4, i = (y * a + x) * 4, edge = k * (1 - k) * 60;
+    const grass = n > 0.6 ? 1 : 0;
+    im.data[i] = lerp(240 - edge, 96 + n * 44 + grass * 8, k); im.data[i + 1] = lerp(244 - edge * 0.8, 76 + n * 36 + grass * 26, k); im.data[i + 2] = lerp(248 - edge * 0.5, 54 + n * 26 - grass * 6, k); im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+});
+/** 雪の上に残る跡。print = 靴、pit = 玉が当たった穴 */
+export const markTexture = kind => canvas(64, 64, g => {
+  const oval = (x, y, a, b, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 6.3); g.fill(); };
+  if (kind === 'print') { oval(33, 33, 13, 27, 'rgba(255,255,255,.55)'); oval(32, 23, 10.5, 15, 'rgba(92,124,168,.62)'); oval(32, 48, 8.5, 9.5, 'rgba(92,124,168,.62)'); g.fillStyle = 'rgba(60,90,135,.4)'; for (let y = 12; y < 54; y += 5) g.fillRect(24, y, 16, 2); }
+  else { oval(33, 33, 28, 28, 'rgba(255,255,255,.5)'); for (const [q, a] of [[22, .2], [17, .25], [11, .3]]) oval(31, 31, q, q, `rgba(82,116,164,${a})`); for (let i = 0; i < 26; i++) { const a = rnd() * 6.3, q = 22 + rnd() * 9; oval(32 + Math.cos(a) * q, 32 + Math.sin(a) * q, 1.6, 1.6, 'rgba(255,255,255,.8)'); } }
 });
 export const softDot = (rgb, a) => canvas(64, 64, g => { const q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(0.5, `rgba(${rgb},${a * 0.45})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(0, 0, 64, 64); });

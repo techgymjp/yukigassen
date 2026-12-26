@@ -25,10 +25,25 @@ export const CFG = {
     foe: { windup: 0.43, react: [0.35, 0.75], miss: 0.34, dodge: [0.78, 0.63, 0.48], scare: 2.5, wait: [0.6, 1.8], keep: [0.6, 1.8], move: [4.5, 8], focus: 0.3 },
     ally: { windup: 0.42, react: [0.8, 1.3], miss: 0.6, dodge: [0.78, 0.63, 0.48], scare: 2.5, wait: [1.6, 2.8], keep: [1.2, 2.6], move: [4, 9], focus: 0 },
   },
-  holds: [[0.4, 0.25], [0.8, 0.45], [1.3, 0.3]], // 自動で動く人が握る [時間, 割合]
+  holds: [[0.4, 0.25], [0.8, 0.45], [1.5, 0.3]], // 自動で動く人が握る [時間, 割合]
   runBlur: 0.45,       // 走っている人をねらうときの、ずれの増え方
   throwGap: 0.4,      // 同じ組が続けて投げるときの間
   reach: [-4.2, -1.4, 4.2], // 役ごとに前へ出る限界。3人目は旗もねらう
+  // 同じ壁に after 秒より長くいる人は、動きを読まれる。投げてもよけられやすく、ねらわれやすい
+  read: { after: 6, dodge: 0.35, aim: 0.45, react: 0.6 },
+  // 固い玉は、隠れている相手の壁を1段ずつ崩せる
+  wall: { rows: 3, breakStage: 2, safe: 0.9 },
+  // 勝ち抜きの順。pack 握る速さ、speed 玉の速さ、spread ずれ、range 届く距離、run 走る速さ（どれも倍率）、wind 横風の強さ
+  stages: {
+    yard: { pack: 1.15, speed: 1, spread: 1, range: 1, run: 1, wind: 0 },
+    park: { pack: 1, speed: 1, spread: 1, range: 1, run: 1, wind: 2.6, gust: 6.5 },
+    lot: { pack: 1, speed: 0.86, spread: 0.74, range: 0.74, run: 1.05, wind: 0 },
+    // 灯りの外にいる人は見つけにくい
+    night: { pack: 1, speed: 1, spread: 1, range: 1, run: 1, wind: 0, lamps: [{ x: -0.6, z: 3, r: 3.4 }, { x: 0.6, z: -3, r: 3.4 }], dark: 1.45 },
+  },
+  // 勝ち抜きで進むほど相手が手ごわくなる。miss は足し算、react は倍率
+  levels: [{ miss: 0.3, react: 1.7 }, { miss: 0.2, react: 1.45 }, { miss: 0.12, react: 1.25 }, { miss: 0.05, react: 1.05 }],
+  daily: { level: 2 },
   field: {
     flagZ: 9.2, cover: 0.75, side: 4.7,
     body: { halfWidth: 0.4, stand: 1.72, crouch: 0.95, aim: 1.32, low: 0.6 },

@@ -26,6 +26,7 @@ const RECIPES = [
   ['steps', 0.3, (t, u, low) => low(noise(), 0.3) * (Math.exp(-t * 22) + 0.8 * Math.max(0, t > 0.15 ? Math.exp(-(t - 0.15) * 22) : 0)) * 0.9],
   ['alarm', 0.5, t => (Math.floor(t * 8) % 2 ? tone(880, t) : tone(660, t)) * Math.min(1, (0.5 - t) * 12) * 0.3],
   ['flag', 0.7, notes([[784, 0, .2], [988, .09, .2], [1175, .18, .5]])],
+  ['crack', 0.6, (t, u, low) => low(noise(), 0.3 * (1 - u) + 0.03) * Math.exp(-t * 8) * 1.7 + (Math.random() < 0.004 * (1 - u) ? noise() * 0.6 : 0)],
   ['tap', 0.07, t => tone(560, t) * Math.exp(-t * 50) * 0.4],
   ['start', 0.6, (t, u) => tone(2150 + 90 * tone(28, t), t) * Math.min(1, t * 60) * Math.min(1, (1 - u) * 8) * 0.22],
   ['win', 1.3, notes([[523, 0, .4], [659, .13, .4], [784, .26, .4], [1047, .4, .9]])],
@@ -77,7 +78,7 @@ async function makeMusic(progress) {
 export function startMusic() {
   if (!ctx || !music.A || music.on) return;
   music.on = true; const at = ctx.currentTime + 0.05;
-  for (const k of ['A', 'B']) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = music[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(out); s.start(at); music['g' + k] = g; }
+  for (const k of ['A', 'B', 'W']) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = music[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(out); s.start(at); music['g' + k] = g; music['s' + k] = s; }
 }
 let lastA = -1, lastB = -1;
 /** base = 土台、heat = 太鼓。0〜1 */
@@ -86,6 +87,21 @@ export function mixMusic(base, heat) {
   lastA = base; lastB = heat;
   music.gA.gain.setTargetAtTime(base * 0.62, ctx.currentTime, 0.25); music.gB.gain.setTargetAtTime(heat * 0.55, ctx.currentTime, 0.35);
 }
+/** 吹雪の風。同じ雑音を回し、強さと高さだけを変える */
+function makeWind() {
+  const n = RATE * 4, b = ctx.createBuffer(1, n, RATE), d = b.getChannelData(0), over = RATE / 2, raw = new Float32Array(n + over); let l = 0, m = 0;
+  for (let i = 0; i < raw.length; i++) { l += (noise() - l) * 0.09; m += (l - m) * 0.3; raw[i] = (l - m * 0.5) * 2.4; }
+  for (let i = 0; i < n; i++) { const k = i < over ? i / over : 1; d[i] = raw[i] * Math.sqrt(k) + (i < over ? raw[n + i] * Math.sqrt(1 - k) : 0); }
+  music.W = b;
+}
+let lastW = 0;
+/** 0〜1 */
+export function blow(x) {
+  x = Math.round(x * 20) / 20; if (!music.on || x === lastW) return; lastW = x;
+  music.gW.gain.setTargetAtTime(x * 0.75, ctx.currentTime, 0.3); music.sW.playbackRate.setTargetAtTime(0.7 + x * 0.6, ctx.currentTime, 0.4);
+}
+/** 舞台ごとに曲の速さを少し変える */
+export function tempo(k) { if (music.on) for (const n of ['A', 'B']) music['s' + n].playbackRate.setTargetAtTime(k, ctx.currentTime, 0.2); }
 export async function loadAudio(progress) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
@@ -96,6 +112,7 @@ export async function loadAudio(progress) {
     progress((i + 1) / RECIPES.length * 0.3);
     await new Promise(r => setTimeout(r));
   }
+  makeWind();
   await makeMusic(p => progress(0.3 + p * 0.7));
 }
 export const audioState = () => ({ sounds: Object.keys(buf).length, music: !!(music.A && music.B), playing: !!music.on, state: ctx?.state, buffers: music });

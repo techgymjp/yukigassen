@@ -16,7 +16,7 @@ export const ballRadius = h => h < MIN_HOLD ? lerp(0.05, CFG.balls[0].radius, h 
 
 class Actor {
   constructor(team, role, spot) {
-    Object.assign(this, { team, role, spot, state: 'hide', hold: 0, stance: 0, t: 0, face: 0, guard: 0, vx: 0, vz: 0, human: false, throws: 0, hits: 0, target: null });
+    Object.assign(this, { team, role, spot, state: 'hide', hold: 0, stance: 0, t: 0, face: 0, guard: 0, vx: 0, vz: 0, human: false, throws: 0, hits: 0, target: null, still: 0 });
     this.x = W[spot].x; this.z = W[spot].z + team * F.cover;
   }
   get alive() { return this.state !== 'out'; }
@@ -28,8 +28,13 @@ class Actor {
   }
 }
 
+/** 決まった数から始まる乱数。「今日の雪」で全員を同じ条件にする */
+export const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
 export class Match {
-  constructor(rand = Math.random) {
+  constructor(rand = Math.random, { stage = 'yard', level = 0 } = {}) {
+    this.stage = stage; this.env = CFG.stages[stage]; this.level = CFG.levels[level]; this.wind = 0;
+    this.walls = W.map(w => ({ ...w, full: w.h, rows: CFG.wall.rows }));
     this.rand = rand; this.balls = []; this.events = []; this.time = 0; this.left = CFG.time; this.over = null;
     this.actors = []; this.lastThrow = { 1: -9, [-1]: -9 };
     this.stats = { throws: 0, hits: 0 };
@@ -37,6 +42,7 @@ export class Match {
       const base = W.map((w, i) => i).filter(i => W[i].z * team > 6);
       [0, 1, 2].forEach(role => { const a = new Actor(team, role, base[role]); this.plan(a); a.brain.wait += 0.7 + rand() * 0.6; this.actors.push(a); });
     }
+    this.gusts = Array.from({ length: 14 }, () => rand() < 0.5 ? -1 : 1);
     this.me = this.actors[1]; this.me.human = true;
   }
   emit(type, data) { this.events.push({ type, ...data }); }
@@ -51,7 +57,7 @@ export class Match {
     if (a.state !== 'hide' && a.state !== 'grip') return [];
     const out = [];
     W.forEach((w, i) => {
-      if (this.actors.some(o => o.alive && o.spot === i)) return;
+      if (this.walls[i].h < CFG.wall.safe || this.actors.some(o => o.alive && o.spot === i)) return;
       const x = w.x, z = w.z + a.team * F.cover, d = Math.hypot(x - a.x, z - a.z);
       if (d <= CFG.run.max) out.push({ to: i, x, z, d });
     });
@@ -61,7 +67,8 @@ export class Match {
   }
   run(a, o) {
     if (!o || this.over || (a.state !== 'hide' && a.state !== 'grip')) return false;
-    const sp = o.to === 'flag' ? CFG.run.flagSpeed : CFG.run.speed;
+    const sp = (o.to === 'flag' ? CFG.run.flagSpeed : CFG.run.speed) * this.env.run;
+    a.still = 0;
     a.state = 'run'; a.t = 0; a.spot = o.to; a.goal = o; a.vx = (o.x - a.x) / o.d * sp; a.vz = (o.z - a.z) / o.d * sp;
     a.face = Math.atan2(-a.vx, -a.vz);
     this.emit('run', { who: a, flag: o.to === 'flag' });
@@ -77,8 +84,10 @@ export class Match {
     return true;
   }
   /** 相手から見て壁のかげにいるか */
-  covered(t, from) { return typeof t.spot === 'number' && t.state !== 'run' && (from.z - W[t.spot].z) * (t.z - W[t.spot].z) < 0; }
+  covered(t, from) { return typeof t.spot === 'number' && this.walls[t.spot].h >= CFG.wall.safe && t.state !== 'run' && (from.z - W[t.spot].z) * (t.z - W[t.spot].z) < 0; }
 
+  read(a) { return a.still > CFG.read.after; }
+  lit(a) { return !this.env.lamps || this.env.lamps.some(l => Math.hypot(a.x - l.x, a.z - l.z) < l.r); }
   plan(a) {
     const b = this.bot(a); let r = this.rand(), target = CFG.holds[0][0];
     for (const [h, p] of CFG.holds) { target = h; if ((r -= p) < 0) break; }
@@ -87,6 +96,8 @@ export class Match {
 
   step(dt) {
     this.time += dt;
+    // 横風は、強まったり止んだりをくり返す
+    if (this.env.wind) { const k = this.time / this.env.gust + 0.35, i = Math.floor(k); this.wind = this.gusts[i % this.gusts.length] * Math.max(0, Math.sin((k - i) * Math.PI * 1.45)) ** 0.7 * this.env.wind; }
     if (!this.over) {
       this.left -= dt;
       for (const a of this.actors) if (!a.human && a.alive) this.think(a, dt);
@@ -105,7 +116,9 @@ export class Match {
     if (m.duck > 0) { m.duck -= dt; return; }
     m.move -= dt;
     const prey = foes.filter(f => f.state === 'run' || f.state === 'dive' || (f.exposed && f.stance > 0.5) || !this.covered(f, a));
-    m.seen = prey.length ? m.seen + dt : 0;
+    const slow = (a.team < 0 ? this.level.react : 1) * (prey.some(f => this.read(f)) ? CFG.read.react : 1) * (prey.length && !prey.some(f => this.lit(f)) ? this.env.dark : 1);
+    m.seen = prey.length ? m.seen + dt / slow : 0;
+    if (typeof a.spot === 'number' && this.walls[a.spot].h < CFG.wall.safe) m.move = 0; // 壁が崩れたら移る
     const gap = this.time - this.lastThrow[a.team] > CFG.throwGap;
     if (a.state === 'grip') {
       const aimed = foes.some(f => f.armed && f.exposed && f.state !== 'run');
@@ -123,24 +136,24 @@ export class Match {
     if (m.move <= 0) {
       m.move = 0.4;
       const armed = foes.filter(f => f.armed).length;
-      if (this.rand() < [0.8, 0.45, 0.2, 0.08][armed]) {
-        const lim = CFG.reach[a.role], opt = this.options(a).filter(o => o.to === 'flag' ? a.role === 2 && a.team < 0 && armed < 2 : (o.z - a.z) * -a.team > 0.5 && -a.team * W[o.to].z <= lim && o.d < 4.6);
+      if ((this.walls[a.spot].h < CFG.wall.safe && this.rand() < 0.6) || this.rand() < [0.8, 0.45, 0.2, 0.08][armed]) {
+        const lim = CFG.reach[a.role], opt = this.options(a).filter(o => o.to === 'flag' ? a.role === 2 && a.team < 0 && armed < 2 : ((o.z - a.z) * -a.team > 0.5 || this.walls[a.spot].h < CFG.wall.safe) && -a.team * W[o.to].z <= lim && o.d < 4.6);
         if (opt.length) { this.run(a, opt.find(o => o.to === 'flag') || opt[Math.floor(this.rand() * opt.length)]); m.move = this.u(c.move); }
       }
     }
   }
   fire(a, list) {
-    const c = this.bot(a), rank = f => (f.state === 'run' || f.state === 'dive' ? 3 : 0) + (this.covered(f, a) ? 0 : 1.5) + (f.exposed ? 1 : 0) + (f.human && this.rand() < c.focus ? 1 : 0) + this.rand();
+    const c = this.bot(a), rank = f => (f.state === 'run' || f.state === 'dive' ? 3 : 0) + (this.covered(f, a) ? 0 : 1.5) + (f.exposed ? 1 : 0) + (f.human && this.rand() < c.focus ? 1 : 0) + (this.read(f) ? 1.2 : 0) + this.rand();
     const best = list.map(f => [rank(f), f]).sort((p, q) => q[0] - p[0])[0];
     if (best) this.throwAt(a, best[1]);
   }
 
   moveActor(a, dt) {
-    a.t += dt; a.guard = Math.max(0, a.guard - dt);
+    a.t += dt; a.still += dt; a.guard = Math.max(0, a.guard - dt);
     const goal = a.state === 'hide' ? 0 : 1, d = dt / CFG.stanceTime;
     a.stance = goal > a.stance ? Math.min(goal, a.stance + d) : Math.max(goal, a.stance - d);
     if (a.state === 'grip') {
-      const before = ballStage(a.hold); a.hold = Math.min(MAX_HOLD, a.hold + dt); const now = ballStage(a.hold);
+      const before = ballStage(a.hold); a.hold = Math.min(MAX_HOLD, a.hold + dt * this.env.pack); const now = ballStage(a.hold);
       if (now > before) this.emit('stage', { who: a, stage: now });
     } else if (a.state === 'hide') { a.hold = Math.max(0, a.hold - dt * CFG.loosen); a.face = a.team > 0 ? 0 : Math.PI; }
     else if (a.state === 'windup') { if (a.t >= a.windupTime && a.stance >= 1) this.release(a); }
@@ -163,31 +176,39 @@ export class Match {
   }
 
   release(a) {
-    const h = a.hold, t = a.target, sp = mix(h, b => b.speed), blur = t.state === 'run' && !a.human ? CFG.runBlur : 0, s = blur + mix(h, b => b.spread) + (a.human ? 0 : this.bot(a).miss);
+    const h = a.hold, t = a.target, E = this.env, sp = mix(h, b => b.speed) * E.speed, seenThrough = t instanceof Actor && this.read(t) ? CFG.read.aim : 1, blur = t.state === 'run' && !a.human ? CFG.runBlur : 0, s = (blur + mix(h, b => b.spread) + (a.human ? 0 : this.bot(a).miss + (a.team < 0 ? this.level.miss : 0))) * E.spread * seenThrough;
     const x0 = a.x + 0.34 * Math.cos(a.face), z0 = a.z - 0.34 * Math.sin(a.face), y0 = 1.8;
     let tx = t.x, tz = t.z, ty = F.body.aim;
     if (t instanceof Actor) {
       if (t.state === 'run') {                 // 走る先を読む
         const T = Math.hypot(tx - x0, tz - z0) / sp, k = a.human ? 1 : 0.75 + this.rand() * 0.45, go = Math.min(1, Math.hypot(t.vx, t.vz) * T * k / Math.max(0.01, Math.hypot(t.goal.x - t.x, t.goal.z - t.z)));
         tx = lerp(t.x, t.goal.x, go); tz = lerp(t.z, t.goal.z, go);
-      } else if (!this.covered(t, a) && t.stance < 0.6) ty = F.body.low;
+      } else if (t.stance < 0.6) {
+        const w = typeof t.spot === 'number' ? this.walls[t.spot] : null, front = w && (a.z - w.z) * (t.z - w.z) < 0;
+        if (!this.covered(t, a)) ty = front ? Math.max(F.body.low, Math.min(0.88, w.h + 0.17)) : F.body.low;
+        else if (ballStage(h) >= CFG.wall.breakStage) { tx = w.x; tz = w.z; ty = w.h - 0.2; }   // 固い玉なら壁をねらって崩す
+      }
       if (t.state === 'dive') ty = 0.4;
     }
     const dist = Math.hypot(tx - x0, tz - z0), T = dist / sp, k = Math.max(0.55, Math.min(1.2, dist / 10)), px = -(tz - z0) / dist, pz = (tx - x0) / dist, e = this.gauss() * s * k;
+    if (E.wind) { const d = this.wind * 0.18 / ballRadius(h) * T * T / 2; tx -= d * (a.human ? 0.35 : this.rand() * 0.9); }
     tx += px * e; tz += pz * e; ty += this.gauss() * s * k * 0.55;
-    const p = Math.max(0, Math.min(0.9, (dist / mix(h, b => b.range) - 1) * 1.1 + 0.05));
+    const p = Math.max(0, Math.min(0.9, (dist / (mix(h, b => b.range) * E.range) - 1) * 1.1 + 0.05));
     const ball = { from: a, target: t instanceof Actor ? t : null, stage: ballStage(h), r: ballRadius(h), alive: true, t: 0, x: x0, y: y0, z: z0, vx: (tx - x0) / T, vy: (ty - y0) / T + CFG.gravity * T / 2, vz: (tz - z0) / T, crumbleAt: this.rand() < p ? T * lerp(0.5, 0.9, this.rand()) : Infinity };
     this.balls.push(ball); a.hold = 0; a.throws++; a.state = 'recover'; a.t = 0; if (a.human) this.stats.throws++;
     this.emit('throw', { who: a, ball });
-    if (ball.target && !ball.target.human && ball.target.brain && this.rand() < mix(h, (_, i) => this.bot(ball.target).dodge[i])) ball.target.brain.dodgeAt = 0.27;
+    if (ball.target && !ball.target.human && ball.target.brain && this.rand() < mix(h, (_, i) => this.bot(ball.target).dodge[i]) + (this.read(a) ? CFG.read.dodge : 0)) ball.target.brain.dodgeAt = 0.27;
   }
 
   moveBall(b, dt) {
-    b.t += dt; const pz = b.z;
+    b.t += dt; const pz = b.z; b.vx += this.wind * 0.18 / b.r * dt;
     b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt - CFG.gravity * dt * dt / 2; b.vy -= CFG.gravity * dt;
     const end = type => { b.alive = false; this.emit(type, { ball: b }); };
     if (b.t >= b.crumbleAt) return end('crumble');
-    if (b.y < 1.1) for (const w of W) if (b.y < w.h && Math.abs(b.x - w.x) < w.w / 2 + b.r * 0.4 && (Math.abs(b.z - w.z) < w.d / 2 || (pz - w.z) * (b.z - w.z) < 0)) return end('wall');
+    if (b.y < 1.1) for (const w of this.walls) if (b.y < w.h && Math.abs(b.x - w.x) < w.w / 2 + b.r * 0.4 && (Math.abs(b.z - w.z) < w.d / 2 || (pz - w.z) * (b.z - w.z) < 0)) {
+      if (b.stage >= CFG.wall.breakStage && w.rows > 0) { w.rows--; w.h = w.full * w.rows / CFG.wall.rows; this.emit('crack', { wall: this.walls.indexOf(w), rows: w.rows, ball: b }); }
+      return end('wall');
+    }
     if (!this.over) for (const a of this.actors) {
       if (a.team === b.from.team || !a.alive || a.guard > 0) continue;
       const top = a.state === 'dive' ? 0.75 : lerp(F.body.crouch, F.body.stand, a.stance);
