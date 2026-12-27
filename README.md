@@ -48,11 +48,11 @@ npm run android:open
 | 全画面 | 遊び始める、題名へ戻る、ポーズから再開する、もう一度遊ぶ、のたび |
 | リワード | 勝ち抜きで負けたとき、最後まで見ると同じ試合の続きができる（1試合1回）。使ったことは結果とシェアの文に出る |
 
-広告ユニット ID は `src/ads.js`、AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml` にあります。本番のインタースティシャルとリワードの ID はまだ入っていません。 Google Play 用の AAB だけが `ADMOB_MODE=production` で本番の広告に切りかわり、ID が空の広告は出ません。
+広告ユニット ID は `src/ads.js`、AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml` にあります。 Google Play 用の AAB だけが `ADMOB_MODE=production` で本番の広告に切りかわり、ID が空の広告は出ません。
 
 ### Google Play へ出す
 
-1. AdMob でアプリと広告ユニット3つを作り、ID を上の2か所に入れる
+1. AdMob のアプリと広告ユニット3つの ID を、上の2か所に入れる（設定ずみ）
 2. リポジトリの Settings → Secrets and variables → Actions に、`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` を登録する
 3. Actions の Artifacts にできる `yukigassen-release-aab` を、Play Console の「製品版」に上げる
 
