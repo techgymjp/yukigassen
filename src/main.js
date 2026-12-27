@@ -127,7 +127,7 @@ async function start(m = mode) {
     match = next; acc = 0; endAt = 0; photoAt = 0; photo = ''; slow = 1; holdAt = clock + 1.1; letGo();
     view.reset(); $('splat').classList.remove('on'); $('hud').classList.remove('danger'); $('hud').classList.toggle('points', !!match.stock); pips();
     banner($('banner'), (mode === 'daily' ? `${t.daily}: ` : mode === 'ninety' ? `${t.ninety}: ` : `${stageNo + 1}/${STAGES.length} `) + t[stage], mode === 'ninety' ? t.ninetyTip : t[stage + 'Tip']);
-    show('play'); play('start'); pace();
+    show('play'); play('start'); pace(); holdDaily();
   } finally { busy = false; }
 }
 /** 今日の結果。すでに遊んでいればその記録、まだなら null */
@@ -148,7 +148,7 @@ $('howBack').onclick = () => { play('tap'); afterAd(() => show('title')); };
 $('home').onclick = $('quit').onclick = () => { play('tap'); afterAd(() => { mode = 'ladder'; lesson = null; stageNo = saved(); match = new Match(Math.random, { stage: view.stage }); view.reset(); show('title'); }); };
 
 // ---- ポーズ。画面が隠れたときも、試合を止めて待つ ----
-function pause() { if (screen !== 'play' || match.over) return; letGo(); show('pause'); }
+function pause() { if (screen !== 'play' || match.over) return; letGo(); $('dailyOnce').hidden = mode !== 'daily'; show('pause'); }
 $('pauseBtn').onclick = () => { play('tap'); pause(); };
 $('resume').onclick = () => { play('tap'); afterAd(() => { if (screen !== 'pause') return; last = 0; show('play'); pace(); }); };
 
@@ -296,6 +296,7 @@ function handle(ev) {
   const b = ev.ball, mine = !!ev.who?.human && (ev.who === match.me || ev.who === match.rival);
   if (ev.type === 'stage' && mine) play('tick', { rate: 0.85 + ev.stage * 0.25 });
   if (ev.type === 'windup' && (ev.who.team < 0 || match.rival)) play('warn', { vol: ev.who.target === match.me ? 1 : 0.35 });
+  if (ev.type === 'out' || (ev.type === 'throw' && mine)) holdDaily();
   if (ev.type === 'throw') play('throw', { rate: 0.8 + b.stage * 0.25, vol: mine ? 1 : 0.5 * near(ev.who) + 0.15 });
   if (ev.type === 'wall' || ev.type === 'ground') { play('thud', { vol: 0.7 * near(b) }); view.burst(b.x, Math.max(0.1, b.y), b.z, 12, 1.6); }
   if (ev.type === 'ground') view.print(1, b.x, b.z);
@@ -335,24 +336,31 @@ function finish() {
   if (match.canRevive && Ads.canReward) return askRevive();
   settle();
 }
+/** 今日の雪の結果を残す。前の日の結果を数えてから書きかえる */
+function saveDaily(rec) { store.set('days', JSON.stringify(Daily.add(dailyLog(), day, rec.team))); store.set('daily', JSON.stringify(rec)); }
+/** 今の試合の記録。決着の前は「途中で終了」の負けになる */
+function record() {
+  const { team, kind } = match.over || { team: -1, kind: 'quit' };
+  return { mode, team, kind, stage: match.stage, score: match.stock ? `${match.points[1]}-${match.points[-1]}` : `${match.side(1).length}-${match.side(-1).length}`, thrown: match.stats.throws, hit: match.stats.hits, day: mode === 'daily' ? day : '', revived: match.revived };
+}
+/** 今日の雪は1日1回。途中でやめてもやり直せないよう、始めたときから仮の結果を残しておく */
+const holdDaily = () => { if (mode === 'daily' && !match.over) saveDaily(record()); };
 /** 勝ち負けを記録して、結果の画面へ */
 function settle() {
   if (mode === 'duel') {
     if (!duel.done) { round(); play('start'); return; }
     const w = duel.wins; cleared = false; return showResult({ mode, team: Math.sign(w[1] - w[-1]), kind: match.over.kind, stage: match.stage, score: `${w[1]}-${w[-1]}`, thrown: 0, hit: 0 });
   }
-  const { team, kind } = match.over, won = team > 0;
-  const rec = { mode, team, kind, stage: match.stage, score: match.stock ? `${match.points[1]}-${match.points[-1]}` : `${match.side(1).length}-${match.side(-1).length}`, thrown: match.stats.throws, hit: match.stats.hits, day: mode === 'daily' ? day : '', revived: match.revived };
+  const rec = record(), won = rec.team > 0;
   cleared = false;
-  if (mode === 'daily') { store.set('days', JSON.stringify(Daily.add(dailyLog(), day, team))); store.set('daily', JSON.stringify(rec));   // 前の日の結果を数えてから書きかえる
-  }
+  if (mode === 'daily') saveDaily(rec);
   else if (mode === 'ladder' && won) { cleared = stageNo === STAGES.length - 1; stageNo = cleared ? 0 : stageNo + 1; store.set('stage', stageNo); }
   showResult(rec);
 }
 function showResult(rec) {
   result = rec; const { team } = rec, daily = !!rec.day, two = rec.mode === 'duel', ladder = !daily && !two && rec.mode !== 'ninety';
   $('resultHead').textContent = two && team ? t[team > 0 ? 'blueWin' : 'redWin'] : team > 0 ? t.win : team < 0 ? t.lose : t.draw; $('counts').hidden = two; $('result').classList.toggle('won', team > 0);
-  $('kind').textContent = !daily && cleared ? t.cleared : { flag: t.flag, out: t.allOut, time: t.timeUp, balls: t.ballsOut, ahead: t.ahead }[rec.kind]; $('kind').hidden = two;
+  $('kind').textContent = !daily && cleared ? t.cleared : { flag: t.flag, out: t.allOut, time: t.timeUp, balls: t.ballsOut, ahead: t.ahead, quit: t.stopped }[rec.kind]; $('kind').hidden = two;
   $('where').textContent = (daily ? `${t.daily} ${rec.day.slice(5).replace('-', '/')} · ` : two ? `${t.duel} · ` : rec.mode === 'ninety' ? `${t.ninety} · ` : '') + t[rec.stage] + (rec.revived ? ` · ${t.revived}` : '');
   $('score').textContent = rec.score.replace('-', ' - ');
   $('nThrown').textContent = rec.thrown; $('nHit').textContent = rec.hit;

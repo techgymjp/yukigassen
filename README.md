@@ -7,7 +7,7 @@
 いまは試作の段階4です。3人対3人で、雪玉を握り、壁から壁へ走り、相手の旗を取ります。1試合は最長1分です。
 
 - **勝ち抜き**：晴れた校庭、吹雪の公園、春先の空き地、夜のスキー場の順に進みます
-- **今日の雪**：全員が同じ雪と相手で、1日1回だけ挑戦します。日付は日本時間で変わります
+- **今日の雪**：全員が同じ雪と相手で、1日1回だけ挑戦します。日付は日本時間で変わります。途中でやめると、その日は負けとして終わります
 - **90個勝負**：両チーム45個ずつ、先に作った玉だけで戦います。旗はなく、当てた数の多いほうが勝ちです
 - **1対1**：1台を2人で遊びます。スマホは上下に向かい合い、PCは左右に並びます。3本先に取れば勝ちです
 
@@ -87,7 +87,7 @@ python3 -m http.server 8123
 | `src/i18n.js` | 20言語の文言 |
 | `src/main.js` | 操作、画面の切りかえ、シェア |
 | `test/balance.mjs` | 勝ち抜き、90個勝負、1対1で、遊び方ごとの勝率を比べる |
-| `test/ui.mjs` | 画面を実際に操作して確かめる（`touch`、`flag`、`langs`、`pc`、`stages`、`duel`、`duelpc`、`ninety`、`lesson`、`lessonpc`、`photo`、`days`、`offline`、`pause`、`app`）。`app` の前に `npm run build:app` が要る |
+| `test/ui.mjs` | 画面を実際に操作して確かめる（`touch`、`flag`、`langs`、`pc`、`stages`、`duel`、`duelpc`、`ninety`、`lesson`、`lessonpc`、`photo`、`days`、`offline`、`pause`、`app`、`wide`）。`app` の前に `npm run build:app` が要る |
 
 3D表示には [three.js](https://threejs.org/)（MIT）0.180.0 から必要な部分だけを取り出した `vendor/three.slim.js` を使っています。
 

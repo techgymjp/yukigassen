@@ -326,9 +326,33 @@ const T7 = {
   sw: ['Imesitishwa', 'Endelea', 'Skrini ya mwanzo', 'Utainuka tena?', 'Tazama tangazo urudi', 'Kata tamaa', 'Kurudi mara 1', 'Sera ya faragha', 'Mipangilio ya matangazo'],
   ta: ['இடைநிறுத்தம்', 'தொடர்', 'முதல் திரைக்கு', 'மீண்டும் எழுவீர்களா?', 'விளம்பரம் பார்த்து திரும்பு', 'கைவிடு', '1 முறை மீண்டும்', 'தனியுரிமைக் கொள்கை', 'விளம்பர அமைப்புகள்'],
 };
+// 今日の雪を途中でやめたとき
+const KEYS8 = ['stopped', 'dailyOnce'];
+const T8 = {
+  ja: ['途中で終了', '今日の雪は1日1回です。途中でやめると、今日はここまでになります。'],
+  en: ['Left early', 'Today’s Snow is one try a day. If you leave now, today’s try is over.'],
+  es: ['Abandonada', 'La nieve de hoy se juega una vez al día. Si sales ahora, termina tu intento de hoy.'],
+  pt: ['Saiu antes do fim', 'A neve de hoje é uma tentativa por dia. Se sair agora, a de hoje acaba.'],
+  de: ['Vorzeitig beendet', 'Den Schnee des Tages gibt es nur einmal täglich. Wenn du jetzt aufhörst, ist der heutige Versuch vorbei.'],
+  fr: ['Partie quittée', 'La neige du jour se joue une fois par jour. Si vous quittez, l’essai du jour est terminé.'],
+  it: ['Uscita anticipata', 'La neve di oggi si gioca una volta al giorno. Se esci ora, il tentativo di oggi finisce.'],
+  ko: ['도중에 종료', '오늘의 눈은 하루에 한 번입니다. 지금 나가면 오늘 도전은 끝납니다.'],
+  'zh-Hant': ['中途結束', '今日之雪一天只能挑戰一次。現在離開，今天的挑戰就結束了。'],
+  id: ['Berhenti di tengah', 'Salju hari ini hanya sekali sehari. Jika keluar sekarang, kesempatan hari ini habis.'],
+  ru: ['Игра прервана', '«Снег дня» — одна попытка в день. Если выйти сейчас, сегодняшняя попытка закончится.'],
+  vi: ['Dừng giữa chừng', 'Tuyết hôm nay chỉ chơi một lần mỗi ngày. Nếu thoát bây giờ, lượt hôm nay sẽ kết thúc.'],
+  tr: ['Yarıda bırakıldı', 'Bugünün karı günde bir kez oynanır. Şimdi çıkarsan bugünkü hakkın biter.'],
+  th: ['ออกกลางคัน', 'หิมะวันนี้เล่นได้วันละครั้ง ถ้าออกตอนนี้ สิทธิ์ของวันนี้จะจบลง'],
+  ar: ['انتهت قبل النهاية', 'ثلج اليوم محاولة واحدة في اليوم. إذا خرجت الآن تنتهي محاولة اليوم.'],
+  hi: ['बीच में छोड़ा', 'आज की बर्फ़ दिन में एक ही बार है। अभी छोड़ने पर आज का मौका खत्म हो जाएगा।'],
+  bn: ['মাঝপথে শেষ', 'আজকের বরফ দিনে একবারই খেলা যায়। এখন বেরোলে আজকের সুযোগ শেষ।'],
+  ur: ['درمیان میں ختم', 'آج کی برف دن میں ایک ہی بار ہے۔ ابھی چھوڑنے پر آج کی باری ختم ہو جائے گی۔'],
+  sw: ['Umeacha katikati', 'Theluji ya leo ni jaribio moja kwa siku. Ukitoka sasa, jaribio la leo limeisha.'],
+  ta: ['பாதியில் முடிந்தது', 'இன்றைய பனி ஒரு நாளுக்கு ஒரு முறை மட்டுமே. இப்போது வெளியேறினால் இன்றைய வாய்ப்பு முடிந்துவிடும்.'],
+};
 export const LANGS = Object.keys(T);
 export const RTL = ['ar', 'ur'];
-export const text = lang => Object.fromEntries([...KEYS.map((k, i) => [k, T[lang][i]]), ...KEYS2.map((k, i) => [k, T2[lang][i]]), ...KEYS3.map((k, i) => [k, T3[lang][i]]), ...KEYS4.map((k, i) => [k, T4[lang][i]]), ...KEYS5.map((k, i) => [k, T5[lang][i]]), ...KEYS6.map((k, i) => [k, T6[lang][i]]), ...KEYS7.map((k, i) => [k, T7[lang][i]])]);
+export const text = lang => Object.fromEntries([...KEYS.map((k, i) => [k, T[lang][i]]), ...KEYS2.map((k, i) => [k, T2[lang][i]]), ...KEYS3.map((k, i) => [k, T3[lang][i]]), ...KEYS4.map((k, i) => [k, T4[lang][i]]), ...KEYS5.map((k, i) => [k, T5[lang][i]]), ...KEYS6.map((k, i) => [k, T6[lang][i]]), ...KEYS7.map((k, i) => [k, T7[lang][i]]), ...KEYS8.map((k, i) => [k, T8[lang][i]])]);
 export function detect(saved, prefs = navigator.languages || [navigator.language]) {
   if (LANGS.includes(saved)) return saved;
   for (const p of prefs) {
@@ -339,4 +363,4 @@ export function detect(saved, prefs = navigator.languages || [navigator.language
   }
   return 'en';
 }
-for (const l of LANGS) if (T[l].length !== KEYS.length || T[l].some(v => !v) || T2[l]?.length !== KEYS2.length || T3[l]?.length !== KEYS3.length || T4[l]?.length !== KEYS4.length || T5[l]?.length !== KEYS5.length || T6[l]?.length !== KEYS6.length || T7[l]?.length !== KEYS7.length) console.error('i18n: 文言の数が合わない', l);
+for (const l of LANGS) if (T[l].length !== KEYS.length || T[l].some(v => !v) || T2[l]?.length !== KEYS2.length || T3[l]?.length !== KEYS3.length || T4[l]?.length !== KEYS4.length || T5[l]?.length !== KEYS5.length || T6[l]?.length !== KEYS6.length || T7[l]?.length !== KEYS7.length || T8[l]?.length !== KEYS8.length) console.error('i18n: 文言の数が合わない', l);

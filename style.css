@@ -70,7 +70,7 @@ textarea { width: 100%; font: 16px/1.4 inherit; border: 2px solid #c3d8f0; borde
   radial-gradient(circle at 4% 18%, #fff 0 13%, #fff0 13.5%), radial-gradient(circle at 98% 34%, #fff 0 11%, #fff0 11.5%), radial-gradient(circle at 12% 88%, #fff 0 15%, #fff0 15.5%),
   radial-gradient(circle at 92% 94%, #fff 0 17%, #fff0 17.5%), radial-gradient(circle at 82% 3%, #fff 0 10%, #fff0 10.5%), radial-gradient(circle at 0% 55%, #fff 0 8%, #fff0 8.5%); }
 .splat.on { opacity: .95; transition: none; }
-@media (max-height: 560px) { h1, :lang(ja) h1, :lang(ko) h1, :lang(zh-Hant) h1 { font-size: 44px; } #title { padding-top: 20px; gap: 12px; } .menu { grid-template-columns: 1fr 1fr; width: min(460px, 100%); } }
+
 @media (prefers-reduced-motion: reduce) { #hint { animation: none !important; } }
 
 #time { position: absolute; top: max(14px, var(--st)); left: 222px; min-width: 56px; text-align: center; font-size: 26px; line-height: 40px; font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; background: var(--ink); border-radius: 20px; padding: 0 12px; }
@@ -145,3 +145,21 @@ body:not([data-screen="play"]) #pauseBtn, body[data-screen="play"] #mute, body[d
 #appInfo { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin: 22px 0 0; font-size: 14px; color: #48627f; } #appInfo a { color: inherit; padding: 12px 0; } #appInfo button { min-height: 44px; font-size: 14px; }
 /* アプリのバナー広告が出ている低い画面では、写真を小さくして押すボタンを残す */
 @media (max-height: 760px) { .ads #photo { width: auto; height: 130px; margin: auto; } .ads .card { gap: 8px; padding: 14px 16px; } .ads #title { padding-top: 60px; } }
+#dailyOnce { margin: 0; font-size: 15px; text-wrap: balance; word-break: auto-phrase; }
+/* 遊び方。幅が狭いときは、右上の音ボタンの下へ文字が流れこまないよう、上に帯を残す */
+@media (max-width: 759px) { #how { border-top: calc(max(12px, var(--st)) + 54px) solid #eaf3fd; } .sheet { padding-top: 6px; } }
+@media (max-height: 600px) and (orientation: portrait) { #photo { height: 116px; } }
+/* 横向きなど、高さの低い画面 */
+@media (max-height: 560px) and (orientation: landscape) {
+  h1, :lang(de) h1, :lang(ja) h1, :lang(ko) h1, :lang(zh-Hant) h1 { font-size: min(44px, 6vw, 11vh); max-width: calc(100vw - 140px); }
+  #title { padding-top: max(14px, var(--st)); padding-bottom: max(10px, var(--sb)); gap: 8px; }
+  .menu { width: min(520px, 100%); gap: 8px; } .menu .main { min-height: 48px; } .menu button:not(.main) { min-height: 44px; padding: 4px 10px; font-size: 15px; } .menu .lang, .menu select { min-height: 42px; }
+  /* 結果は、写真を左、ほかを右に並べる。右は音ボタンの分を空ける */
+  #result { padding: 8px 66px; }
+  #result .card { width: min(720px, 100%); padding: 12px 14px; gap: 5px 16px; }
+  #result .card:has(#photo:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-content: center; } #result .card:has(#photo:not([hidden])) > :not(#photo) { grid-column: 2; }
+  #result #photo { grid-column: 1; grid-row: 1 / span 7; width: 100%; height: auto; margin: 0; align-self: center; }
+  #result h2 { font-size: 22px; } #result #kind, #result #where { margin: 0; line-height: 1.3; font-size: 14px; } #score { font-size: 28px; } #result dl { line-height: 1.3; } #result dd { font-size: 17px; }
+  #result .main { min-height: 44px; padding: 4px 12px; font-size: 17px; } #result .two button { min-height: 44px; padding: 4px 10px; }
+  #week { gap: 4px; } #week i { width: 27px; height: 27px; font-size: 12px; } #log p { margin: 2px 0 0; font-size: 13px; } #log b { font-size: 16px; } #tomorrow { font-size: 14px; line-height: 1.3; }
+}

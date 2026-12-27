@@ -1,4 +1,4 @@
-// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety|lesson|lessonpc|photo|days|offline|pause|app] （先に python3 -m http.server 8123）
+// 実際の画面を動かして確かめる。 node test/ui.mjs [touch|flag|langs|pc|stages|duel|duelpc|ninety|lesson|lessonpc|photo|days|offline|pause|app|wide] （先に python3 -m http.server 8123）
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
 const [mode, out] = [process.argv[2], process.argv[3] || '/tmp'];
@@ -195,6 +195,12 @@ if (mode === 'days') {
   const see = () => p.evaluate(() => [document.getElementById('streakNow').textContent, document.getElementById('streakBest').textContent, [...document.querySelectorAll('#week i')].map(e => e.dataset.team ?? '-').join()].join(' ')); let v = await see(); ok(v === '4 4 -,1,-,-1,0,1,1', '連続4日、最高4日、直近7日の印 ' + v); await p.waitForTimeout(200); await p.screenshot({ path: out + '/days.png' });
   await p.evaluate(() => { navigator.share = async d => { window.__shared = d; }; navigator.canShare = undefined; }); await p.tap('#share'); await p.waitForTimeout(100); ok((await p.evaluate(() => window.__shared.text)).includes('連続日数 4'), 'シェアに連続日数が入る');
   await p.reload(); await p.waitForSelector('#title:not([hidden])'); await p.tap('#daily'); await p.waitForSelector('#result:not([hidden])'); v = await see(); ok(v.startsWith('4 4'), '開き直しても残る ' + v);
+  // 途中で読み込み直しても、題名へ戻っても、その日はやり直せない
+  for (const leave of ['読み込み直し', '題名へ戻る']) {
+    const q = await open(phone), g = f => q.evaluate(f); await begin(q, '#daily'); await q.waitForFunction(() => __game.match.time > 0.2); await g(() => { const m = __game.match; m.knock(m.actors.find(a => a.team < 0), { from: m.me }); }); await q.waitForTimeout(200);
+    if (leave === '題名へ戻る') { await q.tap('#pauseBtn'); ok(await q.locator('#dailyOnce').isVisible(), 'ポーズに注意書きが出る'); await q.screenshot({ path: out + '/once.png' }); await q.tap('#quit'); } else { await q.reload(); }
+    await q.waitForSelector('#title:not([hidden])'); await q.tap('#daily'); await q.waitForSelector('#result:not([hidden])'); const w = await g(() => ['kind', 'score', 'streakNow'].map(id => document.getElementById(id).textContent).join()); ok(w === '途中で終了,3 - 2,1', `${leave}と、途中で終了になる ${w}`); await q.context().close();
+  }
   await p.setViewportSize({ width: 360, height: 640 }); const bad = await p.evaluate(async () => { const { LANGS, text } = await import('./src/i18n.js'), r = [], e = document.getElementById('log'); for (const l of LANGS) { const t = text(l); e.querySelectorAll('[data-t]').forEach(x => { x.textContent = t[x.dataset.t]; }); if (e.scrollWidth > e.clientWidth + 1 || e.offsetHeight > 100) r.push(l); } return r; }); ok(!bad.length, '20言語とも記録が収まる ' + bad);
 }
 if (mode === 'offline') {
@@ -206,6 +212,29 @@ if (mode === 'offline') {
   await p.reload(); await p.waitForSelector('#title:not([hidden])');
   await p.tap('#howBtn'); await p.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = async () => { window.__asked = true; }; dispatchEvent(e); }); await p.tap('#install'); ok(await p.evaluate(() => window.__asked && document.getElementById('install').hidden), '遊び方ページからホーム画面に追加できる');
   const q = await open({ ...phone, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await q.tap('#howBtn'); await q.tap('#install'); ok(await q.locator('#installTip').isVisible(), 'iPhoneではやり方を出す'); await q.screenshot({ path: out + '/ios.png' });
+}
+if (mode === 'wide') {
+  // 横向きと小さい画面で、押すものが画面の外や音ボタンの下に行かないか
+  const p = await open(phone), sizes = [[568, 320], [640, 360], [667, 375], [844, 390], [932, 430], [320, 568], [360, 640], [390, 844]];
+  await begin(p, '#start'); await p.evaluate(() => { const m = __game.match; m.actors.filter(a => a.team < 0 && a.alive).forEach(f => m.knock(f, { from: m.me })); }); await p.waitForSelector('#result:not([hidden])', { timeout: 15000 });
+  const cut = [], title = [], how = [];
+  for (const [width, height] of sizes) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(120);
+    const r = await p.evaluate(async () => {
+      const { LANGS, text } = await import('./src/i18n.js'), $ = id => document.getElementById(id), sel = $('langSel'), R = e => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom, out = { cut: [], title: [], how: [] }, only = id => ['title', 'how', 'result'].forEach(o => { $(o).hidden = o !== id; });
+      for (const l of LANGS) {
+        sel.value = l; sel.dispatchEvent(new Event('change'));
+        only('result'); $('again').textContent = text(l).next;
+        for (const daily of [false, true]) { $('again').hidden = daily; $('log').hidden = $('tomorrow').hidden = !daily; if (daily && !$('week').children.length) $('week').innerHTML = '<i>1</i>'.repeat(7); for (const id of ['share', 'home', 'again']) { const q = R($(id)); if (q.width && (q.bottom > innerHeight || q.top < 0 || q.right > innerWidth || q.left < 0)) out.cut.push(`${l}${daily ? '日' : ''}:${id}`); } const inside = [$('photo'), $('again'), $('week')].filter(e => R(e).width).map(R); for (const e of document.querySelectorAll('#result h2, #result p, #result dl div, #score')) if (R(e).width) { const g = document.createRange(); g.selectNodeContents(e); inside.push(...g.getClientRects()); } if (inside.some(q => hit(q, R($('mute'))))) out.cut.push(`${l}${daily ? '日' : ''}:音`); }
+        only('title'); const range = document.createRange(); range.selectNodeContents(document.querySelector('h1')); if ([...range.getClientRects()].some(q => hit(q, R($('mute'))) || q.left < 0 || q.right > innerWidth)) out.title.push(l); for (const b of document.querySelectorAll('.menu button, .menu .lang')) if (R(b).bottom > innerHeight) { out.title.push(l + ':' + b.id); break; }
+        only('how'); const box = $('how'), top = R(box).top + box.clientTop; for (let y = 0; y < box.scrollHeight - box.clientHeight; y += 60) { box.scrollTop = y; const m = R($('mute')); if ([...document.querySelectorAll('.sheet p, .sheet h2')].some(e => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()].some(q => q.bottom > top + 1 && q.width && hit({ left: q.left, right: q.right, top: Math.max(top, q.top), bottom: q.bottom }, m)); })) { out.how.push(l); break; } }
+      } only('result'); return out; });
+    if (r.cut.length) cut.push(`${width}x${height} ${r.cut.join()}`); if (r.title.length) title.push(`${width}x${height} ${r.title.join()}`); if (r.how.length) how.push(`${width}x${height} ${r.how.join()}`);
+  }
+  ok(!cut.length, '結果のボタンが最初から見える ' + cut.join(' / ')); ok(!title.length, '題名とボタンが音ボタンに重ならず収まる ' + title.join(' / ')); ok(!how.length, '遊び方の文字が音ボタンに重ならない ' + how.join(' / '));
+  await p.setViewportSize({ width: 667, height: 375 }); await p.evaluate(() => { const s = document.getElementById('langSel'); s.value = 'ja'; s.dispatchEvent(new Event('change')); document.getElementById('again').hidden = false; document.getElementById('log').hidden = document.getElementById('tomorrow').hidden = true; }); await p.waitForTimeout(500); await p.screenshot({ path: out + '/result.png' });
+  await p.evaluate(() => { const s = document.getElementById('langSel'); s.value = 'de'; s.dispatchEvent(new Event('change')); }); await p.tap('#home'); await p.waitForTimeout(300); await p.screenshot({ path: out + '/title.png' });
+  await p.setViewportSize({ width: 390, height: 844 }); await p.tap('#howBtn'); await p.evaluate(() => { document.getElementById('how').scrollTop = 130; }); await p.waitForTimeout(200); await p.screenshot({ path: out + '/how.png' });
 }
 if (mode === 'pause') {
   const p = await open(phone), g = f => p.evaluate(f); await begin(p, '#start'); await p.waitForFunction(() => __game.match.time > 0.2);
