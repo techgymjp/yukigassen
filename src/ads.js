@@ -2,10 +2,10 @@
 import { BUILD } from './build.js';
 import { suspend, unlock } from './audio.js';
 
-// production は AdMob に登録したら入れる。空の種類は、本番のビルドで出さない
+// production は AdMob の「雪合戦」の広告ユニット。空の種類は、本番のビルドで出さない
 const UNITS = {
   test: { banner: 'ca-app-pub-3940256099942544/9214589741', inter: 'ca-app-pub-3940256099942544/1033173712', reward: 'ca-app-pub-3940256099942544/5224354917' },   // Google 公式のテスト用
-  production: { banner: '', inter: '', reward: '' },
+  production: { banner: 'ca-app-pub-6411535997477460/1012501515', inter: '', reward: '' },
 };
 const RETRY = 20000;         // 読み込みに失敗したら、少し待ってやり直す
 const cap = window.Capacitor, AdMob = cap?.isNativePlatform?.() ? cap.Plugins?.AdMob : null;

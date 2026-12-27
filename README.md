@@ -48,7 +48,7 @@ npm run android:open
 | 全画面 | 遊び始める、題名へ戻る、ポーズから再開する、もう一度遊ぶ、のたび |
 | リワード | 勝ち抜きで負けたとき、最後まで見ると同じ試合の続きができる（1試合1回）。使ったことは結果とシェアの文に出る |
 
-広告ユニット ID は `src/ads.js`、AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml` にあります。**本番の ID はまだ入っていません。** Google Play 用の AAB だけが `ADMOB_MODE=production` で本番の広告に切りかわり、ID が空の広告は出ません。
+広告ユニット ID は `src/ads.js`、AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml` にあります。本番のインタースティシャルとリワードの ID はまだ入っていません。 Google Play 用の AAB だけが `ADMOB_MODE=production` で本番の広告に切りかわり、ID が空の広告は出ません。
 
 ### Google Play へ出す
 
