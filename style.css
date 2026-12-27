@@ -20,6 +20,7 @@ button:active, .btn:active { transform: translateY(2px); }
 h1 { margin: 0; max-width: 12em; text-align: center; text-wrap: balance; font-size: clamp(40px, 12vw, 76px); line-height: 1.12; font-weight: 900; color: #fff; text-shadow: 0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink), 0 8px 0 var(--ink); }
 :lang(de) h1 { font-size: clamp(28px, 9.2vw, 76px); }
 :lang(ja) h1, :lang(ko) h1, :lang(zh-Hant) h1 { font-size: clamp(64px, 21vw, 120px); }
+:lang(ur) h2, :lang(ur) .banner b { line-height: 1.9; }
 .menu { width: min(300px, 100%); display: grid; gap: 12px; }
 .lang { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; background: #ffffffd9; border-radius: 24px; padding: 0 16px; }
 .lang svg { width: 22px; flex: none; }

@@ -1,6 +1,6 @@
 // 電波がなくても遊べるように、ゲームの中身を端末に残す。
 // つながるときは必ず新しい版を取りに行き、だめなときだけ残した物を使う（古い版が出続けないように）。
-const CACHE = 'yuki-2';
+const CACHE = 'yuki-3';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'assets/icon.png', 'assets/icon-512.png', 'vendor/three.slim.js',
   ...['main', 'config', 'sim', 'view', 'make', 'audio', 'i18n', 'lesson', 'card', 'daily', 'ads', 'app', 'build'].map(n => `src/${n}.js`)];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
