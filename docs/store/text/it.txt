@@ -1,0 +1,62 @@
+Battaglia a palle di neve 3D
+Stringi ancora o lanci subito? Battaglia sulla neve in 3D, 3 contro 3, un dito
+Prima versione. Quattro scenari, una sfida al giorno, la sfida delle 90 palle e l’1 contro 1 su un solo telefono.
+Mentre la prepari, sei nel mirino
+Tieni premuto e lancia!
+Quattro scenari innevati
+Prendi la bandiera e vinci!
+Due giocatori, un telefono
+90 palle: vince chi colpisce di più
+---
+Il momento più pericoloso è quando la palla di neve è ancora nelle tue mani.
+
+{title} è un gioco d’azione invernale in 3D che si controlla con un solo dito. Nasconditi dietro un muro di neve, alzati per preparare una palla, mira e lancia. Più la stringi, più vola dura, veloce e dritta. Ma intanto tutti ti vedono. Ancora un po’ o la lanci subito? Quell’istante decide la partita.
+
+■ COMANDI CON UN DITO
+- Tieni premuto per alzarti e preparare una palla di neve
+- Scorri verso un avversario per lanciare
+- Rilascia per nasconderti dietro il muro
+- Scorri veloce per correre al muro successivo
+Si gioca in verticale, con una mano. La prima volta un breve allenamento ti insegna ogni mossa, e puoi riprovare tutte le volte che vuoi.
+
+■ 3 CONTRO 3: CATTURA LA BANDIERA
+Colpisci tutti e tre gli avversari oppure corri nella loro base e prendi la bandiera. Se il tempo scade, vince la squadra con più giocatori rimasti. Un colpo e sei fuori, ma prendi il posto di un compagno: la rimonta è sempre possibile. Una partita dura al massimo un minuto, ideale per una pausa.
+
+■ OSSERVA GLI AVVERSARI
+Ogni lancio ha un segnale. Se un braccio si alza, sta arrivando una palla. Subito dopo le mani sono vuote: è il momento di prepararne un’altra, mirare o correre. Qui vincono l’occhio e il tempismo, non la fortuna.
+
+■ ABBATTI I MURI DI NEVE
+Una palla ben dura abbatte il muro dietro cui si nasconde un avversario. E se resti troppo a lungo nello stesso posto, capiranno le tue mosse. Comandi semplici, tattica vera.
+
+■ QUATTRO SCENARI, QUATTRO TIPI DI NEVE
+- {yard}: la neve si compatta in fretta
+- {park}: il vento laterale devia i lanci
+- {lot}: neve pesante, gittata corta, mira facile
+- {night}: fuori dalle luci si vedono solo ombre
+Gli avversari diventano sempre più forti. Riuscirai a superarli tutti e quattro?
+
+■ {daily}: UNA SFIDA AL GIORNO
+Stesse condizioni per tutti e un solo tentativo al giorno. Confronta i risultati con gli amici e tieni il conto dei giorni giocati. Una sconfitta non interrompe la tua serie.
+
+■ {ninety}
+Ogni squadra parte con 45 palle già pronte. Basta mirare e lanciare. Se ti colpiscono, torni in campo. Vince la squadra che colpisce di più.
+
+■ {duel}: 2 GIOCATORI SU UN TELEFONO
+Mettete il telefono tra voi, uno di fronte all’altro. Vince chi arriva prima a 3 round. Senza un secondo dispositivo e senza connessione: un gioco per due con amici, fratelli o in coppia.
+
+■ CONSIGLI
+- Le palle lanciate in fretta si disperdono e cadono prima
+- Mira a chi è in piedi a preparare la palla
+- Nasconditi appena hai lanciato
+- Corri subito dopo il loro lancio
+
+■ DA SAPERE
+- Gioco offline: non serve internet
+- Nessun account e nessun accesso
+- Salva una foto del momento finale e mandala agli amici
+- 20 lingue
+- Contiene annunci, che non compaiono durante la partita. Se perdi negli scenari, puoi guardare un annuncio e tornare una volta per partita
+
+Ti piacciono i giochi sulla neve, di lancio, di mira o le sfide veloci? Infila i guanti: qui è inverno tutto l’anno.
+
+Le regole sono diverse da quelle dello sport giapponese yukigassen. Questo non è un gioco ufficiale.

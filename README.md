@@ -83,7 +83,7 @@ python3 -m http.server 8123
 | `src/build.js` | 広告の種類と版。アプリを作るときに書きかわる |
 | `android/`、`capacitor.config.json` | Android アプリの部分 |
 | `scripts/build-web.js` | アプリに入れるファイルを `www/` にまとめる |
-| `scripts/store-shots.mjs` | ストア用の画像を撮る |
+| `scripts/store-text.mjs`、`scripts/store-play.mjs` | ストア用の掲載文と画像を20言語で作る |
 | `src/i18n.js` | 20言語の文言 |
 | `src/main.js` | 操作、画面の切りかえ、シェア |
 | `test/balance.mjs` | 勝ち抜き、90個勝負、1対1で、遊び方ごとの勝率を比べる |

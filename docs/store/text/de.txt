@@ -1,0 +1,62 @@
+Schneeballschlacht: 3D-Duell
+Weiter formen oder jetzt werfen? 3D-Schneeballschlacht, 3 gegen 3, ein Finger
+Erste Version. Vier Schauplätze, eine tägliche Herausforderung, das 90-Bälle-Duell und 1 gegen 1 auf einem Handy.
+Beim Formen bist du in Gefahr
+Halten, wischen, werfen!
+Vier verschneite Schauplätze
+Schnapp dir die Flagge!
+Zwei Spieler, ein Handy
+90 Bälle: Treffer entscheiden
+---
+Am gefährlichsten ist es, solange du den Schneeball noch in den Händen hast.
+
+{title} ist ein winterliches 3D-Actionspiel, das du mit einem Finger spielst. Versteck dich hinter einer Schneemauer, steh auf, forme einen Schneeball, ziele und wirf. Je länger du ihn formst, desto fester, schneller und gerader fliegt er. Aber dabei sehen dich alle. Noch etwas länger oder jetzt werfen? Dieser Moment entscheidet das Spiel.
+
+■ STEUERUNG MIT EINEM FINGER
+- Halten: aufstehen und einen Schneeball formen
+- Zum Gegner wischen: werfen
+- Loslassen: hinter der Mauer verstecken
+- Schnell wischen: zur nächsten Mauer rennen
+Gespielt wird im Hochformat mit einer Hand. Beim ersten Mal zeigt dir eine kurze Übung jede Bewegung, und du kannst sie beliebig oft wiederholen.
+
+■ 3 GEGEN 3: EROBERE DIE FLAGGE
+Triff alle drei Gegner oder renn in ihr Lager und schnapp dir die Flagge. Läuft die Zeit ab, gewinnt das Team mit mehr verbliebenen Spielern. Ein Treffer, und du bist raus, aber du übernimmst einen Mitspieler und kannst das Spiel noch drehen. Eine Partie dauert höchstens eine Minute: ideal für die Pause.
+
+■ LIES DEINE GEGNER
+Jeder Wurf kündigt sich an. Geht ein Arm hoch, kommt ein Schneeball. Direkt danach sind die Hände leer: deine Chance zum Formen, Zielen oder Rennen. Hier gewinnen Beobachtung und Timing, nicht das Glück.
+
+■ BRING SCHNEEMAUERN ZUM EINSTURZ
+Ein fester Schneeball reißt die Mauer ein, hinter der sich ein Gegner versteckt. Bleibst du selbst zu lange am selben Platz, durchschauen sie dich. Einfache Steuerung, echte Taktik.
+
+■ VIER SCHAUPLÄTZE, VIER ARTEN SCHNEE
+- {yard}: Der Schnee wird schnell fest
+- {park}: Seitenwind lenkt deine Würfe ab
+- {lot}: schwerer Schnee, kurze Reichweite, leicht zu zielen
+- {night}: Außerhalb der Lichter siehst du nur Schatten
+Die Gegner werden immer stärker. Schaffst du alle vier?
+
+■ {daily}: JEDEN TAG EINE HERAUSFORDERUNG
+Für alle gelten dieselben Bedingungen, und du hast nur einen Versuch pro Tag. Vergleiche dich mit Freunden und sammle deine Spieltage. Eine Niederlage beendet deine Serie nicht.
+
+■ {ninety}
+Jedes Team startet mit 45 fertigen Schneebällen. Nur zielen und werfen. Wirst du getroffen, kommst du zurück. Das Team mit den meisten Treffern gewinnt.
+
+■ {duel}: 2 SPIELER AUF EINEM HANDY
+Legt das Handy zwischen euch und setzt euch gegenüber. Wer zuerst 3 Runden holt, gewinnt. Ohne zweites Gerät und ohne Verbindung: ein Spiel zu zweit für Freunde, Paare und Geschwister.
+
+■ TIPPS
+- Hastige Würfe streuen und fallen zu kurz
+- Ziele auf Gegner, die gerade stehen und formen
+- Versteck dich sofort nach dem Wurf
+- Renn los, wenn sie gerade geworfen haben
+
+■ GUT ZU WISSEN
+- Offline-Spiel: kein Internet nötig
+- Kein Konto, keine Anmeldung
+- Speichere ein Foto vom letzten Moment und schick es Freunden
+- 20 Sprachen
+- Enthält Werbung, die nicht während einer Partie erscheint. Verlierst du auf einem der Schauplätze, kannst du einmal pro Partie eine Werbung ansehen und zurückkehren
+
+Du magst Winterspiele, Wurfspiele, Geschicklichkeit oder kurze Duelle? Dann zieh die Handschuhe an: Hier liegt das ganze Jahr Schnee.
+
+Die Regeln unterscheiden sich vom japanischen Sport Yukigassen. Dies ist kein offizielles Spiel.

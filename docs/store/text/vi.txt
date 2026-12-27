@@ -1,0 +1,62 @@
+Ném Bóng Tuyết: Trận Chiến 3D
+Nắm thêm chút nữa hay ném ngay? Trận ném tuyết 3D, 3 đấu 3, chỉ cần một ngón tay
+Bản phát hành đầu tiên. Bốn sân chơi, thử thách mỗi ngày, trận 90 bóng và 1 đấu 1 trên một điện thoại.
+Lúc nắm tuyết là nguy hiểm nhất
+Giữ rồi vuốt để ném!
+Bốn sân chơi phủ tuyết
+Cướp cờ là thắng!
+Hai người, một điện thoại
+90 bóng: ném trúng nhiều là thắng
+---
+Nguy hiểm nhất là lúc quả bóng tuyết vẫn còn trong tay bạn.
+
+{title} là game hành động mùa đông 3D chơi bằng một ngón tay. Hãy nấp sau bức tường tuyết, đứng dậy nắm bóng tuyết, nhắm rồi ném. Nắm càng lâu, bóng càng chắc, bay càng nhanh và càng thẳng. Nhưng trong lúc đó ai cũng nhìn thấy bạn. Nắm thêm chút nữa hay ném ngay? Khoảnh khắc ấy quyết định trận đấu.
+
+■ ĐIỀU KHIỂN BẰNG MỘT NGÓN TAY
+- Nhấn giữ để đứng dậy và nắm bóng tuyết
+- Vuốt về phía đối thủ để ném
+- Thả tay để nấp sau tường
+- Vuốt nhanh để chạy tới bức tường tiếp theo
+Chơi ở màn hình dọc, chỉ cần một tay. Lần đầu chơi sẽ có phần luyện tập ngắn hướng dẫn từng động tác, và bạn có thể thử lại bao nhiêu lần tùy ý.
+
+■ 3 ĐẤU 3: CƯỚP CỜ
+Ném trúng cả ba đối thủ, hoặc chạy vào căn cứ của họ và cướp lá cờ. Nếu hết giờ, đội còn nhiều người hơn sẽ thắng. Trúng một quả là bị loại, nhưng bạn sẽ chuyển sang điều khiển đồng đội còn lại, nên luôn có cơ hội lật ngược tình thế. Mỗi trận dài nhất một phút: rất hợp cho giờ nghỉ ngắn.
+
+■ ĐỌC ĐỘNG TÁC ĐỐI THỦ
+Mỗi cú ném đều có dấu hiệu báo trước. Khi một cánh tay giơ lên, bóng tuyết sắp bay tới. Ngay sau cú ném, tay họ trống không: đó là cơ hội để bạn nắm tuyết, nhắm hoặc chạy. Ở đây, quan sát và chọn đúng thời điểm mới giúp bạn thắng, không phải may rủi.
+
+■ PHÁ ĐỔ TƯỜNG TUYẾT
+Bóng tuyết nắm chắc có thể phá đổ bức tường mà đối thủ đang nấp. Còn nếu bạn ở quá lâu sau một bức tường, họ sẽ đoán được bước đi của bạn. Điều khiển đơn giản, chiến thuật thật sự.
+
+■ BỐN SÂN CHƠI, BỐN LOẠI TUYẾT
+- {yard}: tuyết nắm rất nhanh chắc
+- {park}: gió ngang làm bóng bay lệch
+- {lot}: tuyết nặng, tầm ngắn, dễ nhắm
+- {night}: ngoài vùng đèn chỉ thấy bóng người
+Đối thủ ngày càng mạnh hơn. Bạn có vượt qua được cả bốn sân không?
+
+■ {daily}: THỬ THÁCH MỖI NGÀY
+Mọi người đều có điều kiện như nhau và chỉ được thử một lần mỗi ngày. Hãy so kết quả với bạn bè và lưu lại những ngày đã chơi. Thua cũng không làm đứt chuỗi ngày của bạn.
+
+■ {ninety}
+Mỗi đội bắt đầu với 45 quả bóng tuyết làm sẵn. Chỉ việc nhắm và ném. Nếu bị trúng, bạn vẫn được quay lại. Đội ném trúng nhiều hơn sẽ thắng.
+
+■ {duel}: 2 NGƯỜI CHƠI TRÊN MỘT ĐIỆN THOẠI
+Đặt điện thoại ở giữa và ngồi đối diện nhau. Ai thắng 3 hiệp trước là người chiến thắng. Không cần thiết bị thứ hai, không cần kết nối: game hai người cho bạn bè, cặp đôi và anh chị em.
+
+■ MẸO CHƠI
+- Ném vội thì bóng dễ lệch và rơi giữa đường
+- Nhắm vào người đang đứng nắm tuyết
+- Ném xong hãy nấp ngay
+- Chạy ngay sau khi đối thủ vừa ném
+
+■ THÔNG TIN THÊM
+- Game offline: chơi được khi không có mạng
+- Không cần tài khoản hay đăng nhập
+- Lưu ảnh khoảnh khắc cuối cùng và gửi cho bạn bè
+- 20 ngôn ngữ
+- Có quảng cáo, nhưng không hiện trong lúc đang thi đấu. Khi thua ở các sân chơi, bạn có thể xem quảng cáo để trở lại một lần mỗi trận
+
+Nếu bạn thích game tuyết, game ném bóng, game nhắm bắn nhẹ nhàng hay những trận đấu ngắn, hãy đeo găng tay vào: ở đây mùa đông kéo dài quanh năm.
+
+Luật chơi khác với môn thể thao yukigassen của Nhật Bản. Đây không phải là game chính thức.
