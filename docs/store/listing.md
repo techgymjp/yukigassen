@@ -1,6 +1,6 @@
 # Google Play ストア掲載情報（20言語）
 
-`techgymjp/play-publisher` の Actions で登録します。既定の言語は日本語（ja-JP）です。
+`techgymjp/play-publisher` の Actions で登録します。既定の言語は英語（en-US）です。
 
 | 物 | 場所 |
 | --- | --- |
